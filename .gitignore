@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local hotel data entered through the app
+hotels.sqlite3
+hotels.sqlite3-*
