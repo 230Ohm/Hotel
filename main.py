@@ -4,15 +4,21 @@ import argparse
 import csv
 from datetime import date
 from math import isfinite
-import matplotlib.pyplot as plt
 from pathlib import Path
+import re
 import sqlite3
 import sys
 from contextlib import closing
 
-from csv_import import importData
+from historyInfo.csv_import import importData
 from two_stage import evaluate, fitTwoStage
-import storage
+import classifier.storage as storage
+from historyInfo.comparison import STUDY_ROOMS, compareMarkets, promptMarketYear
+from historyInfo.countyHistory import compareCountyHistory
+from pricing.constructionPricing import plotBuildPoints, printBuildBenchmarks
+from historyInfo.propertyEvidence import DATABASE, constructionPoints, copySales, openEvidence, refreshEvidence
+from historyInfo.propertyLookup import browsePropertyEvidence, printPropertyEvidence
+from classifier.classifierMenu import openHotelClassifier
 
 
 def inputRequired(prompt):
@@ -29,6 +35,21 @@ def floorArea(prompt, *, optional=False):
     if not text.isascii() or not text.isdigit() or not 0 < int(text) < 2**63:
         raise ValueError("Enter a positive whole number of square feet.")
     return int(text)
+
+
+def promptRoomCount():
+    number = r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)"
+    while True:
+        text = input(f"Hotel rooms or inclusive range (e.g. 40-100, Enter for {STUDY_ROOMS}): ").strip()
+        if not text:
+            return STUDY_ROOMS
+        match = re.fullmatch(rf"({number})(?:\s*(?:[-–—]|to)\s*({number}))?", text, re.IGNORECASE)
+        if match:
+            low = int(match[1].replace(",", ""))
+            high = int((match[2] or match[1]).replace(",", ""))
+            if 1 <= low <= high:
+                return low if low == high else (low, high)
+        print("Enter a positive whole number or an ascending range such as 40-100.")
 
 
 def location(db):
@@ -81,7 +102,7 @@ def addSale(db):
                                  period=period.isoformat(), price=price, sqft=sqft, source=source)
     print(f"Saved {event_id}.")
     if sqft is None:
-        print("Saved for reference. Floor area is needed to train on this sale.")
+        print("Saved. The whole-hotel classifier can use eligible sales with missing area.")
 
 
 def printLine(line):
@@ -94,9 +115,10 @@ def printTiers(model):
     print(f"Training price tiers: Lower <= ${low:,.0f}, Middle <= ${high:,.0f}, Upper > ${high:,.0f}.")
 
 
-def predictions(db):
-    sqft = floorArea("Hotel floor area in sq ft: ")
-    sales = storage.trainingSales(db)
+def plotSaleEstimate(ax, sqft, sales):
+    if len({sale.sqft for sale in sales}) < 2:
+        print("A sale-price regression needs sales at two or more distinct floor areas.")
+        return
     model = fitTwoStage(sales)
     result = model.predict(sqft)
     specialist = model.specialists[result.tier]
@@ -117,12 +139,6 @@ def predictions(db):
     print(f"Historical nominal dollars. {sum(s.county == 'Fayette' for s in sales)} of {len(sales)} "
           "sales are in Fayette County. Both models use floor area alone.")
 
-    fig, ax = plt.subplots(figsize=(9, 5))
-    ax.scatter(
-        [sale.sqft for sale in sales],
-        [sale.price for sale in sales],
-        color="slategray", alpha=0.65, label="Historical hotel sales",
-    )
     ax.plot(
         [low, high], [global_line.predict(low), global_line.predict(high)],
         color="tab:blue", linestyle="--", label="Global regression",
@@ -147,18 +163,56 @@ def predictions(db):
         sqft, result.price, marker="*", s=180, color="darkred",
         zorder=5, label=f"{estimate_label} (${result.price:,.0f})",
     )
+
+
+def predictions(db, evidence=None):
+    import matplotlib.pyplot as plt
+
+    sqft = floorArea("Hotel floor area in sq ft: ")
+    sales = storage.trainingSales(db)
+    points = constructionPoints(evidence) if evidence is not None else []
+    fig, ax = plt.subplots(figsize=(10.5, 6.2))
+    saleDots = ax.scatter([row.sqft for row in sales], [row.price for row in sales],
+                          color="slategray", alpha=.7, picker=5, label=f"Recorded sale ({len(sales)})")
+    plotSaleEstimate(ax, sqft, sales)
+    buildArtists = plotBuildPoints(ax, points)
+    printBuildBenchmarks(points, sqft)
+
+    def showObservation(event):
+        for index in event.ind:
+            if event.artist is saleDots:
+                sale = sales[index]
+                saleRow = db.execute("""SELECT COALESCE(s.name,e.label) AS label,e.street,e.period,e.price_basis,e.source
+                                        FROM events e LEFT JOIN sites s ON s.site_id=e.site_id WHERE e.event_id=?""",
+                                     (sale.event_id,)).fetchone()
+                print(f"\n{saleRow['label']} | {saleRow['street']} | {sale.county} County | {saleRow['period']} | "
+                      f"{sale.sqft:,} sq ft | sale ${sale.price:,.0f}")
+                print(f"  {saleRow['price_basis']} | {saleRow['source']}")
+                if evidence is not None:
+                    propertyRow = evidence.execute("SELECT hotel FROM sale_snapshot WHERE event_id=?",
+                                                   (sale.event_id,)).fetchone()
+                    if propertyRow:
+                        printPropertyEvidence(evidence, sale.county, propertyRow["hotel"])
+            elif event.artist in buildArtists:
+                row = buildArtists[event.artist][index]
+                printPropertyEvidence(evidence, row["county"], row["hotel"])
+
+    fig.canvas.mpl_connect("pick_event", showObservation)
     ax.set(
-        title=f"Kentucky hotel sale price estimate for {sqft:,} sq ft",
-        xlabel="Hotel floor area (sq ft)",
-        ylabel="Whole-hotel sale price (nominal USD)",
+        title=f"Kentucky hotel sales and build costs · {sqft:,} sq ft",
+        xlabel="Reported building or project floor area (sq ft)",
+        ylabel="Sale price or project amount (historical nominal USD)",
     )
     ax.xaxis.set_major_formatter("{x:,.0f}")
     ax.yaxis.set_major_formatter("${x:,.0f}")
     ax.grid(alpha=0.2)
     ax.set_axisbelow(True)
-    ax.legend()
-    fig.tight_layout()
+    ax.legend(fontsize=8)
+    fig.text(.5, .018, "Click a sale or construction point for its property, date and source in the terminal.",
+             ha="center", fontsize=9)
+    fig.tight_layout(rect=(0, .045, 1, 1))
     plt.show()
+
 
 def evaluation(db):
     report = evaluate(storage.trainingSales(db), 2025)
@@ -186,40 +240,64 @@ def inventory(db):
     count = len(storage.trainingSales(db))
     repeated = t['reported'] - t['no_price'] - t['no_area'] - t['no_site'] - count
     print(f"{t['counties']} counties | {t['sites']:,} candidate hotel sites | "
-          f"{t['events']} value records | {count} sales eligible for regression")
-    print(f"Excluded: {t['events']-t['reported']} other value records, {t['no_price']} missing/invalid price, "
+          f"{t['events']} value records | {count} sales eligible for the floor-area regression (menu 3)")
+    print(f"Floor-area regression exclusions: {t['events']-t['reported']} other value records, {t['no_price']} missing/invalid price, "
           f"{t['no_area']} missing/invalid area, {t['no_site']} unmatched sites, {repeated} repeated sales.")
 
 
 def run(directory):
     if not directory.is_dir():
         raise ValueError(f"Data folder does not exist: {directory}")
-    with closing(storage.connect(directory / "hotels.sqlite3")) as db:
+    with closing(storage.connect(directory / "hotels.sqlite3")) as db, closing(openEvidence(directory)) as evidence:
         importData(db, directory)
+        refreshEvidence(evidence, directory, db)
         print(f"Kentucky hotel sale prices\nDatabase: {directory / 'hotels.sqlite3'}")
+        print(f"Property evidence: {directory / DATABASE}")
         inventory(db)
-        options = {"1": addSale, "2": evaluation, "3": predictions}
+        def recordSale(salesDb):
+            addSale(salesDb)
+            with evidence:
+                copySales(evidence, salesDb, directory)
+
+        options = {
+            "1": recordSale,
+            "2": evaluation,
+            "3": lambda db: predictions(db, evidence),
+            "4": lambda db: compareCountyHistory(directory, promptRoomCount()),
+            "5": lambda db: compareMarkets(db, directory, rooms=promptRoomCount(), year=promptMarketYear(db, directory), showPlot=True),
+            "6": lambda db: browsePropertyEvidence(evidence),
+            "7": lambda db: openHotelClassifier(db, evidence, directory),
+        }
         while True:
-            print("\n1. Add a sale   2. Evaluate model   3. Predict price   Q. Quit")
-            choice = input("Choose: ").strip().casefold()
+            print("\n1. Add a sale   2. Evaluate pooled sale model   3. Compare sale price and build cost by sq ft")
+            print("4. Buy existing, build new, or view county hotel stats (room count or range)")
+            print("5. Compare a year or year range using in-county STR hotel markets")
+            print("6. Look up hotel costs, financials, bankruptcy filings and monthly room performance")
+            print("7. Classify a whole hotel's sale-price tier using property and county data (default)   Q. Quit")
+            choice = input("Choose [7]: ").strip().casefold() or "7"
             if choice == "q":
                 return
             if choice not in options:
-                print("Choose 1, 2, 3, or Q.")
+                print("Choose 1 through 7, or Q.")
                 continue
             try:
                 options[choice](db)
-            except (ValueError, sqlite3.IntegrityError) as exc:
+            except (ValueError, sqlite3.IntegrityError, OSError, csv.Error) as exc:
                 print(f"Could not complete that action: {exc}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=Path.home() / "Downloads" / "Hotel_data",
-                        help="Folder containing the study CSVs and the local SQLite database")
+    parser.add_argument("--data-dir", type=Path, help="Folder containing your Hotel_data files")
+    parser.add_argument("--menu", action="store_true", help="Open the advanced terminal tools")
     args = parser.parse_args()
     try:
-        run(args.data_dir.expanduser().resolve())
+        if args.menu:
+            directory = args.data_dir or Path.home() / "Downloads" / "Hotel_data"
+            run(directory.expanduser().resolve())
+        else:
+            from pricing.estimatorWindow import openEstimator
+            openEstimator(args.data_dir)
     except (EOFError, KeyboardInterrupt):
         print("\nExiting.")
     except (OSError, ValueError, csv.Error, sqlite3.Error) as exc:
