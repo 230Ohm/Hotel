@@ -4,7 +4,6 @@ import argparse
 import csv
 from datetime import date
 from math import isfinite
-import matplotlib.pyplot as plt
 from pathlib import Path
 import re
 import sqlite3
@@ -167,6 +166,8 @@ def plotSaleEstimate(ax, sqft, sales):
 
 
 def predictions(db, evidence=None):
+    import matplotlib.pyplot as plt
+
     sqft = floorArea("Hotel floor area in sq ft: ")
     sales = storage.trainingSales(db)
     points = constructionPoints(evidence) if evidence is not None else []
@@ -287,11 +288,16 @@ def run(directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=Path.home() / "Downloads" / "Hotel_data",
-                        help="Folder containing the study CSVs and the local SQLite database")
+    parser.add_argument("--data-dir", type=Path, help="Folder containing your Hotel_data files")
+    parser.add_argument("--menu", action="store_true", help="Open the advanced terminal tools")
     args = parser.parse_args()
     try:
-        run(args.data_dir.expanduser().resolve())
+        if args.menu:
+            directory = args.data_dir or Path.home() / "Downloads" / "Hotel_data"
+            run(directory.expanduser().resolve())
+        else:
+            from estimatorWindow import openEstimator
+            openEstimator(args.data_dir)
     except (EOFError, KeyboardInterrupt):
         print("\nExiting.")
     except (OSError, ValueError, csv.Error, sqlite3.Error) as exc:

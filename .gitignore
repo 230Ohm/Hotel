@@ -225,3 +225,6 @@ __marimo__/
 # Local hotel data entered through the app
 hotels.sqlite3
 hotels.sqlite3-*
+
+# Local Windows build
+/Hotel Price Estimator.exe

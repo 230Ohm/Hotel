@@ -1,17 +1,24 @@
-# Hotel
-Just comparing data for fun
+# Kentucky Hotel Price Estimator
 
-## Run locally
+## Get a price estimate on Windows
 
-Use Python 3.10 or newer and Matplotlib. From the repository folder run `python main.py`. To choose a data folder, run `python main.py --data-dir "C:\path\to\Hotel_data"`.
+1. Double-click **Hotel Price Estimator.exe**.
+2. For an existing hotel, search for its name or street and select it. For a proposed hotel, choose its Kentucky county and enter the number of rooms or floor area if you know them.
+3. Click **Estimate sale price**. The result shows a price range for the entire hotel and how many local sales informed it.
 
-The default folder is `~/Downloads/Hotel_data`. Press **Enter** at the main menu to classify an existing or hypothetical hotel's whole-property sale price. On startup the app reads the UTF-8 CSVs in the data folder. It keeps the sale inventory and manual entries in `hotels.sqlite3` and the sourced property evidence in `hotel_property_evidence.sqlite3`.
+The desktop app runs offline. It finds `Hotel_data` beside the app or in Downloads. On another Windows x64 computer, copy the executable and your `Hotel_data` folder together. If you store the data elsewhere, choose that folder when the app asks. Reopen the app after updating your records to use the latest data.
+
+## Running from source
+
+Use Python 3.10 or newer with Tk. Run `python main.py` for the desktop window or `python main.py --menu` for the research menu. The plotting tools in the research menu also use Matplotlib. Both entry points accept `--data-dir "C:\path\to\Hotel_data"`.
+
+The research menu reads the UTF-8 CSVs in the data folder. It keeps the sale inventory and manual entries in `hotels.sqlite3` and the sourced property evidence in `hotel_property_evidence.sqlite3`. The desktop estimator reads the same data using temporary working copies.
 
 - `Kentucky_120_county_comparison.csv` supplies county names and FIPS codes.
 - `Kentucky_hotel_directory.csv` supplies hotel sites and alternate names.
 - `Kentucky_property_values.csv` supplies transaction and appraisal records. Its 27 screened Fayette sales are already included.
 
-## Menu
+## Research menu
 
 1. **Add a sale.** Select a county, search for a hotel or type `/new`, enter the closing date, whole-hotel price and source, then confirm. Floor area is optional. The app saves new sales in SQLite and the next prediction uses eligible additions. Keep a backup of the database to preserve your entries.
 2. **Evaluate model.** Compare the two-stage model, a single regression, and the median price per square foot on 2025 sales. All methods train on earlier sales, with test properties excluded. The report shows each prediction, its actual price and tier, and the mean absolute dollar error.
@@ -86,3 +93,5 @@ Option 3 prints the current eligible sale count and the share from Fayette Count
 `main.py` handles the menu, `csv_import.py` reads source snapshots, and `storage.py` manages local records. `regression.py` fits a single line. `two_stage.py` handles classification, specialist regressions and holdout evaluation.
 
 Run `python -m unittest discover -s tests -v` from the repository folder.
+
+To rebuild the Windows executable from the source folder with PyInstaller installed, run `python -m PyInstaller --onefile --windowed --name "Hotel Price Estimator" --icon hotel.ico --add-data "hotel.ico:." --add-data "classifierSourceDates.csv:." estimatorWindow.py`. The executable is written to `dist`. The app reads data updates when it opens.
