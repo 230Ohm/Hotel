@@ -8,7 +8,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, font, messagebox, ttk
 
-from estimatorService import loadEstimator
+from pricing.estimatorService import loadEstimator
 
 
 PAPER = "#f6f8f4"

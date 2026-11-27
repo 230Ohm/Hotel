@@ -10,15 +10,15 @@ import sqlite3
 import sys
 from contextlib import closing
 
-from csv_import import importData
+from historyInfo.csv_import import importData
 from two_stage import evaluate, fitTwoStage
-import storage
-from comparison import STUDY_ROOMS, compareMarkets, promptMarketYear
-from countyHistory import compareCountyHistory
-from constructionPricing import plotBuildPoints, printBuildBenchmarks
-from propertyEvidence import DATABASE, constructionPoints, copySales, openEvidence, refreshEvidence
-from propertyLookup import browsePropertyEvidence, printPropertyEvidence
-from classifierMenu import openHotelClassifier
+import classifier.storage as storage
+from historyInfo.comparison import STUDY_ROOMS, compareMarkets, promptMarketYear
+from historyInfo.countyHistory import compareCountyHistory
+from pricing.constructionPricing import plotBuildPoints, printBuildBenchmarks
+from historyInfo.propertyEvidence import DATABASE, constructionPoints, copySales, openEvidence, refreshEvidence
+from historyInfo.propertyLookup import browsePropertyEvidence, printPropertyEvidence
+from classifier.classifierMenu import openHotelClassifier
 
 
 def inputRequired(prompt):
@@ -296,7 +296,7 @@ def main():
             directory = args.data_dir or Path.home() / "Downloads" / "Hotel_data"
             run(directory.expanduser().resolve())
         else:
-            from estimatorWindow import openEstimator
+            from pricing.estimatorWindow import openEstimator
             openEstimator(args.data_dir)
     except (EOFError, KeyboardInterrupt):
         print("\nExiting.")

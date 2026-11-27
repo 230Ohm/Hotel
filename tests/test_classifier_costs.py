@@ -5,8 +5,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from classifierCosts import addCostEvidence
-from classifierFeatures import HotelFeatureStore
+from classifier.classifierCosts import addCostEvidence
+from classifier.classifierFeatures import HotelFeatureStore
 
 
 class ClassifierCostTests(unittest.TestCase):

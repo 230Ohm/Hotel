@@ -5,12 +5,12 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from classifierFeatures import HotelFeatureStore
-from classifierModel import fitClassifier
-from csv_import import COUNTIES, EVENTS, SITES, importData
-from estimatorService import loadEstimator
-from propertyEvidence import DATABASE
-import storage
+from classifier.classifierFeatures import HotelFeatureStore
+from classifier.classifierModel import fitClassifier
+from historyInfo.csv_import import COUNTIES, EVENTS, SITES, importData
+from pricing.estimatorService import loadEstimator
+from historyInfo.propertyEvidence import DATABASE
+import classifier.storage as storage
 
 
 class EstimatorServiceTests(unittest.TestCase):

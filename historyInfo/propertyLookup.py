@@ -1,7 +1,7 @@
 """Browse sourced property finances and room performance in the evidence database."""
 
-from countyPerformance import REPORT_LABELS
-from propertyEvidence import COST_TYPES, METRICS, REPORT_TYPES
+from historyInfo.countyPerformance import REPORT_LABELS
+from historyInfo.propertyEvidence import COST_TYPES, METRICS, REPORT_TYPES
 
 
 def subjectAliases(evidence, county, hotel):

@@ -3,8 +3,8 @@ import re
 from calendar import isleap
 from functools import partial
 
-from countyPerformance import FIRST_YEAR, LAST_YEAR, REPORT_LABELS, operatingObservation, readAnnualHistory
-from developmentCosts import developmentBudget
+from historyInfo.countyPerformance import FIRST_YEAR, LAST_YEAR, REPORT_LABELS, operatingObservation, readAnnualHistory
+from pricing.developmentCosts import developmentBudget
 
 import storage
 
@@ -193,7 +193,7 @@ def compareMarkets(db, directory, *, rooms=STUDY_ROOMS, year=2024, scenario="Bas
 
     if showPlot:
         from matplotlib import pyplot as plt
-        from countyPlot import plotCountyComparison
+        from historyInfo.countyPlot import plotCountyComparison
 
         plotCountyComparison(readCountyPlotData(directory), resultsForYearRooms(firstYear, low),
                             year=firstYear, scenario=scenario, rooms=low,

@@ -4,9 +4,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from classifierFeatures import HotelFeatureStore
-from propertyEvidence import openEvidence
-from storage import connect
+from classifier.classifierFeatures import HotelFeatureStore
+from historyInfo.propertyEvidence import openEvidence
+from classifier.storage import connect
 
 
 class ClassifierFeaturesTests(unittest.TestCase):

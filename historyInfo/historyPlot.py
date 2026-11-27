@@ -12,8 +12,8 @@ from matplotlib.patches import PathPatch
 from matplotlib.ticker import MaxNLocator
 from matplotlib.widgets import Button, TextBox
 
-from countyHistory import FIRST_YEAR, LAST_YEAR, countyScenario, printCountyEvidence
-from countyPlot import INK, MISSING, MUTED, PAPER, countyPath, formatMoney
+from historyInfo.countyHistory import FIRST_YEAR, LAST_YEAR, countyScenario, printCountyEvidence
+from historyInfo.countyPlot import INK, MISSING, MUTED, PAPER, countyPath, formatMoney
 
 
 PROFIT = LinearSegmentedColormap.from_list("hotelProfit", ["#993d34", "#e4ab88", "#f8f5e8", "#92bb9d", "#116656"])

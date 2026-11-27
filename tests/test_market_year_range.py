@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from comparison import compareMarkets, promptMarketYear
+from historyInfo.comparison import compareMarkets, promptMarketYear
 
 
 class MarketYearRangeTests(unittest.TestCase):

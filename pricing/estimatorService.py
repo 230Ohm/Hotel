@@ -8,11 +8,11 @@ import sqlite3
 from tempfile import TemporaryDirectory
 from unicodedata import combining, normalize
 
-from classifierFeatures import HotelFeatureStore
-from classifierMenu import featureLabel, priceBands
-from classifierModel import fitClassifier
-from csv_import import COUNTIES, EVENTS, SITES, importData
-from propertyEvidence import DATABASE, openEvidence, refreshEvidence
+from classifier.classifierFeatures import HotelFeatureStore
+from classifier.classifierMenu import featureLabel, priceBands
+from classifier.classifierModel import fitClassifier
+from historyInfo.csv_import import COUNTIES, EVENTS, SITES, importData
+from historyInfo.propertyEvidence import DATABASE, openEvidence, refreshEvidence
 import storage
 
 

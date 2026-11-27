@@ -3,8 +3,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from countyHistory import countyScenario
-from countyPerformance import countyMarkets, readAnnualHistory
+from historyInfo.countyHistory import countyScenario
+from historyInfo.countyPerformance import countyMarkets, readAnnualHistory
 
 
 class CountyPerformanceTests(unittest.TestCase):

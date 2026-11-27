@@ -6,7 +6,7 @@ from math import isfinite
 from pathlib import Path
 import sqlite3
 
-from developmentCosts import AMOUNT_LABELS
+from pricing.developmentCosts import AMOUNT_LABELS
 
 
 DATABASE = "hotel_property_evidence.sqlite3"

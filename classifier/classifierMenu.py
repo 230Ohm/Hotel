@@ -4,8 +4,8 @@ from collections import Counter
 from datetime import date
 from math import isfinite
 
-from classifierFeatures import HotelFeatureStore, PUBLIC_NUMERIC
-from classifierModel import evaluateClassifier, evaluateRecentYears, fitClassifier
+from classifier.classifierFeatures import HotelFeatureStore, PUBLIC_NUMERIC
+from classifier.classifierModel import evaluateClassifier, evaluateRecentYears, fitClassifier
 import storage
 
 

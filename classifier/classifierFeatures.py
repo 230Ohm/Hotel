@@ -7,9 +7,9 @@ from math import isfinite
 from pathlib import Path
 from statistics import median
 
-from classifierCosts import COST_FEATURES, addCostEvidence
-from classifierModel import HotelSample
-from hotelSaleHistory import salePeriodBounds
+from classifier.classifierCosts import COST_FEATURES, addCostEvidence
+from classifier.classifierModel import HotelSample
+from pricing.hotelSaleHistory import salePeriodBounds
 
 
 PUBLIC_NUMERIC = {

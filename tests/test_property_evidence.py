@@ -7,10 +7,10 @@ import unittest
 import sqlite3
 from unittest.mock import Mock
 
-from constructionPricing import countyBuildBenchmarks, plotBuildPoints
-from propertyEvidence import BUILD_FILE, DATABASE, FINANCE_FILE, MONTH_FILE, constructionPoints, openEvidence, refreshEvidence
-from propertyLookup import printPropertyEvidence
-from storage import connect, saveSale
+from pricing.constructionPricing import countyBuildBenchmarks, plotBuildPoints
+from historyInfo.propertyEvidence import BUILD_FILE, DATABASE, FINANCE_FILE, MONTH_FILE, constructionPoints, openEvidence, refreshEvidence
+from historyInfo.propertyLookup import printPropertyEvidence
+from classifier.storage import connect, saveSale
 
 
 class PropertyEvidenceTests(unittest.TestCase):

@@ -1,7 +1,7 @@
 import unittest
 
-from countyHistory import countyScenario, exitComparables
-from developmentCosts import developmentBudget
+from historyInfo.countyHistory import countyScenario, exitComparables
+from pricing.developmentCosts import developmentBudget
 
 
 class CountyHistoryTests(unittest.TestCase):

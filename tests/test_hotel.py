@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import storage
-from csv_import import COUNTIES, EVENTS, SITES, importData
+import classifier.storage as storage
+from historyInfo.csv_import import COUNTIES, EVENTS, SITES, importData
 from regression import Sale, fit
 from two_stage import evaluate, fitTwoStage
 

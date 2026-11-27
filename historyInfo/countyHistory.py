@@ -6,9 +6,9 @@ from datetime import date
 from math import isfinite
 from statistics import median
 
-from developmentCosts import CPI_NOTE, HVS_SOURCE, developmentBudget, developmentCostSensitivities, readDevelopmentEvidence, to2024Dollars
-from hotelSaleHistory import readHotelSaleHistory
-from countyPerformance import FIRST_YEAR, LAST_YEAR, REPORT_LABELS, countyMarkets, operatingObservation, readAnnualHistory
+from pricing.developmentCosts import CPI_NOTE, HVS_SOURCE, developmentBudget, developmentCostSensitivities, readDevelopmentEvidence, to2024Dollars
+from pricing.hotelSaleHistory import readHotelSaleHistory
+from historyInfo.countyPerformance import FIRST_YEAR, LAST_YEAR, REPORT_LABELS, countyMarkets, operatingObservation, readAnnualHistory
 
 
 HISTORY_START, HISTORY_END = date(2016, 11, 26), date(2026, 11, 26)
@@ -286,7 +286,7 @@ def compareCountyHistory(directory, rooms, *, showPlot=True, holdYears=10, endYe
             print(f"  {first} uses {len(results[first]['operations'])}/{holdYears} paired hotel years and "
                   f"{len(county['comps']['peers'])} distinct comparable hotels in {first} County.")
     if showPlot:
-        from historyPlot import plotHistoryComparison
+        from historyInfo.historyPlot import plotHistoryComparison
         from matplotlib import pyplot as plt
         plotHistoryComparison(counties, low, high, holdYears, endYear=endYear)
         plt.show()

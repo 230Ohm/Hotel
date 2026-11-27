@@ -2,7 +2,7 @@ import unittest
 from dataclasses import replace
 from datetime import date
 
-from classifierModel import HotelSample, TIERS, evaluateClassifier, evaluateRecentYears, fitClassifier
+from classifier.classifierModel import HotelSample, TIERS, evaluateClassifier, evaluateRecentYears, fitClassifier
 
 
 def example(index, year=2020, siteId=None):
