@@ -21,6 +21,7 @@ def kyFile(stem):
 
 
 DIRECTORY = kyFile("hotel_directory")
+WEBSITE_CHECKS = kyFile("hotel_website_checks")
 EVENTS = kyFile("property_values")
 PROJECTS = kyFile("hotel_new_builds")
 COSTS = kyFile("hotel_build_costs")
@@ -49,6 +50,7 @@ MAP_SITE_ID = "@map"
 # changes its ID. County context is also cached for the app's database-only directory.
 SOURCES = {
     DIRECTORY: ("Hotel directory", "site_id"),
+    WEBSITE_CHECKS: ("Hotel website check", "source_id"),
     SOURCE_ROWS: ("Directory source", "source source_id"),
     EVENTS: ("Property transaction or appraisal", "event_id"),
     SALES: ("Sale and financial details", "eventId"),
@@ -211,7 +213,7 @@ def relinkCatalog(db):
 
     for source, key, row in rows:
         site = directId(row)
-        if not site:
+        if not site or source == WEBSITE_CHECKS:
             continue
         county = normalize(directories[site].get("county") or row.get("county"))
         for field in ("listed_name", "hotel", "hotel_name", "other_listed_names"):
@@ -465,15 +467,19 @@ def listCatalogSites(directory, term=""):
 
 def toRecord(row):
     source = row["source"]
+    original = json.loads(row["original_json"])
     values = valuesOf(row)
     locked = LINK_FIELDS.union(REGIONAL[source][1].split()) if source in REGIONAL else LINK_FIELDS
+    if source == WEBSITE_CHECKS:
+        locked = (set(values) if original.get("status") == "Audit summary"
+                  else locked.union({"summary_rooms", "summary_sqft"}))
     editable = [key for key in values if key not in locked]
     return dict(
         source=source,
         id=row["record_id"],
         label=SOURCES[source][0],
         siteId=row["site_id"],
-        original=json.loads(row["original_json"]),
+        original=original,
         values=values,
         editableFields=editable,
         version=row["version"],
@@ -766,10 +772,12 @@ def saveCatalogRecord(directory, record, values):
         current = toRecord(row)
         old = current["values"]
         original = current["original"]
+        edited = {k: v for k, v in values.items() if k not in old or str(v if v is not None else "") != old[k]}
+        if edited and source == WEBSITE_CHECKS and original.get("status") == "Audit summary":
+            raise ValueError("The dated audit summary is read-only. Correct the individual website check.")
         supplied = {
             k: v if k in original and v == original[k] else inputValue(source, k, v, old)
-            for k, v in values.items()
-            if k not in old or str(v if v is not None else "") != old[k]
+            for k, v in edited.items()
         }
         changes = {k: v for k, v in supplied.items() if k not in old or old[k] != v}
         if set(changes) - set(current["editableFields"]):

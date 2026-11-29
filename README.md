@@ -73,15 +73,19 @@ To see the historical test in the app, look under **Statewide sale-price classif
 
 ## Browse and edit hotel records
 
-1. Open **Hotel records** from the main window. Select a hotel, or type its name or street to narrow the list. Check the county and street when two properties have similar names.
-2. Open **Existing records** to see what the study already has for that property. Select a source row and choose **View or edit record**. Select the field you want to change, enter the correction and choose **Save correction**. You can compare your value with the imported value when you reopen the record.
+1. Open **Hotel records** from the main window. Search by hotel, street or county. The list shows guest rooms and whole-hotel floor area in square feet. When a current or listed figure is missing, a dated measurement can appear with its year and source. A dash means no qualifying figure is on file. To update a hotel's current size, select it, open **Hotel details**, enter either figure and choose **Save hotel details**.
+2. Open **Existing records** to see what each source reported about that property. Room counts and floor areas appear beside the date. Some areas cover a combined development, part of a building or a later tax assessment. Select a row and choose **View or edit record** to read its scope or correct a field. **Save correction** preserves the imported value for comparison.
 3. For information from a new document, open **Manual entries → New entry**, choose a completed construction cost or a closed sale, and save the event date, amount, scope and document reference. “Final contractor statement, March 2024, page 3” is enough. A hotel can have several sales. To add a property to the directory, choose **New hotel**.
 
 A directory listing, a deed and an appraisal describe different things. One hotel can also have several documents about the same transaction. Edit the row for the document you are correcting. In the Louisville case, the architect's completed project cost and the development register's broader investment figure each have their own entry. The case-study report uses the two documented observations under **Manual entries**.
 
 **Other records** also gives you access to county land prices, tax rates, market occupancy, permit references and other study inputs. You can look up a source there even when it has no confirmed hotel match. County and market figures stay attached to their stated geography.
 
-The November 28, 2026 import contains **15,777 rows from 30 study CSVs**. The directory has **1,242 sites in 106 Kentucky counties**. These counts include source listings and supporting data. They are separate from the number of closed sales eligible for a price prediction.
+Select a hotel to see its website audit status beside the room count and floor area. On **Existing records**, search for **Hotel website check** to read the property name, address, dated measurements and source notes offline. A local permit, an operator page and a booking listing are identified separately. Closures, conflicting figures and possible duplicates carry review notes. The **Kentucky hotel verification.xlsx** workbook in `Hotel_data` includes the statewide list and additional listings that still need an identity check.
+
+To correct a website measurement, edit **Rooms** or **Floor area (sq ft)** on the individual website check. The hotel list and profile refresh after you save. The **Dated audit summary** preserves what the audit reported. A sale entered through the research menu can supply a missing floor area, shown with its sale year.
+
+Before the website audit, the November 28, 2026 import contained **15,777 rows from 30 study CSVs**. The directory has **1,242 sites in 106 Kentucky counties**. These counts include source listings and supporting data. They are separate from the number of closed sales eligible for a price prediction.
 
 The active `Hotel_data/hotels.sqlite3` stores the source rows, corrections and manual entries. Saving a correction preserves the imported figure and the original research CSV. Back up the database with the app closed. Close and reopen the app after changing an external research CSV. The model still applies its transaction, date, scope and floor-area rules to eligible evidence.
 

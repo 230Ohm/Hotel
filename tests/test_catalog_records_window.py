@@ -5,7 +5,8 @@ import tkinter as tk
 import unittest
 from unittest.mock import Mock
 
-from historyInfo.hotelCatalog import REGIONAL_GROUPS, readCatalogRecords
+from historyInfo.hotelCatalog import REGIONAL_GROUPS, WEBSITE_CHECKS, readCatalogRecords, saveCatalogRecord
+from historyInfo.manualHotels import readManualHotel
 from pricing.hotelRecordsWindow import HotelRecordsWindow
 
 
@@ -56,6 +57,104 @@ class CatalogEditorTests(unittest.TestCase):
         editor.catalogTree.selection_set(item)
         return editor.openCatalogRecord()
 
+    def testOfflineWebsiteSummariesIncludeStatusAndPreferManualMeasurements(self):
+        self.editor.window.destroy()
+        fields = "source_id site_id county hotel_name street status source as_of checked_on rooms sqft size_scope note source_url summary_rooms summary_sqft"
+        self.writeCsv(WEBSITE_CHECKS, fields, [
+            ["web-a", "A", "Jefferson", "River Hotel", "45 Main", "operator", "River Hotel", "", "2026-11-28",
+             "110", "45100", "whole hotel", "Confirmed by the property.", "https://example.com/river", "", ""],
+            ["summary-a", "A", "Jefferson", "River Hotel", "45 Main", "Audit summary", "Kentucky hotel website audit",
+             "", "2026-11-28", "", "", "", "Hotel listed by the operator.", "", "110 (operator)", "45,100 (build)"],
+            ["summary-b", "B", "Jefferson", "Hill Hotel", "81 River", "Audit summary", "Kentucky hotel website audit",
+             "", "2026-11-28", "", "", "closed", "Closure documented in 2025.", "", "", ""],
+        ])
+        editor = self.openEditor()
+        self.assertEqual(editor.matches.item("A", "values")[-2:], ("110 (operator)", "45,100 (build)"))
+        self.assertEqual(editor.matches.item("B", "values")[-2:], ("—", "—"))
+        self.selectHotel(editor, "B")
+        self.assertIn("Closure documented in 2025.", editor.sizeSummary.get())
+        self.assertEqual(editor.profile["rooms"].get(), "")
+        self.selectHotel(editor, "A")
+        self.assertIn("Hotel listed by the operator.", editor.sizeSummary.get())
+        i = next(i for i, r in enumerate(editor.catalogRows) if r["id"] == "web-a")
+        summary = editor.catalogTree.item(str(i), "values")
+        self.assertEqual(summary[:3], ("Operator", "River Hotel", "2026-11-28"))
+        self.assertEqual(summary[-2:], ("110", "45,100 (whole hotel)"))
+        editor.profile["rooms"].set("120")
+        self.assertTrue(editor.saveProfile(), editor.status.get())
+        editor.window.destroy()
+        (self.directory / WEBSITE_CHECKS).unlink()
+        reopened = self.openEditor()
+        self.selectHotel(reopened)
+        self.assertEqual(reopened.matches.item("A", "values")[-2:], ("120", "45,100 (build)"))
+        self.assertIn("Hotel listed by the operator.", reopened.sizeSummary.get())
+        reopened.websiteSummaries["B"].update(size_scope="rooms_conflict", summary_sqft="48,000 (2024 build)")
+        self.assertEqual(reopened.displaySize("B"), ("", "48,000 (2024 build)"))
+
+    def testWebsiteCorrectionRefreshesBothDimensionsAndSurvivesOfflineReopen(self):
+        self.editor.window.destroy()
+        fields = "source_id site_id county status source as_of rooms sqft size_scope note summary_rooms summary_sqft"
+        self.writeCsv(WEBSITE_CHECKS, fields, [
+            ["web-a", "A", "Jefferson", "operator", "River Hotel", "2025", "110", "45100", "whole hotel", "", "", ""],
+            ["older-a", "A", "Jefferson", "booking", "Travel listing", "2025", "100", "", "", "", "", ""],
+            ["summary-a", "A", "Jefferson", "Audit summary", "Kentucky hotel website audit", "2025", "", "", "",
+             "Operator lists hotel.", "110 (operator 2025)", "45,100 (whole hotel 2025)"],
+            ["web-b", "B", "Jefferson", "operator", "Hill Hotel", "2025", "87", "", "", "", "", ""],
+            ["summary-b", "B", "Jefferson", "Audit summary", "Kentucky hotel website audit", "2025", "", "", "",
+             "", "87 (operator 2025)", ""],
+        ])
+        editor = self.openEditor()
+        self.selectHotel(editor)
+        index = next(i for i, row in enumerate(editor.catalogRows) if row["id"] == "web-a")
+        editor.catalogTree.selection_set(str(index))
+        check = editor.openCatalogRecord()
+        for field, number in [("rooms", "125"), ("sqft", "46000")]:
+            check.showField(field)
+            check.value.delete("1.0", "end")
+            check.value.insert("1.0", number)
+            self.assertTrue(check.saveField(), check.status.get())
+        check.close()
+        for offline in (False, True):
+            if offline:
+                editor.window.destroy()
+                (self.directory / WEBSITE_CHECKS).unlink()
+                editor = self.openEditor()
+                self.selectHotel(editor)
+            rooms, area = editor.matches.item("A", "values")[-2:]
+            self.assertEqual((rooms, area), ("125 (operator 2025)", "46,000 (whole hotel 2025)"))
+            self.assertIn(rooms, editor.sizeSummary.get())
+            self.assertIn(area, editor.sizeSummary.get())
+            self.assertEqual(editor.matches.item("B", "values")[-2], "87 (operator 2025)")
+        index = next(i for i, row in enumerate(editor.catalogRows) if row["id"] == "summary-a")
+        self.assertEqual(editor.catalogTree.item(str(index), "values")[0], "Dated audit summary")
+        editor.catalogTree.selection_set(str(index))
+        snapshot = editor.openCatalogRecord()
+        snapshot.showField("summary_sqft")
+        self.assertTrue(snapshot.saveButton.instate(["disabled"]))
+        with self.assertRaisesRegex(ValueError, "dated audit summary is read-only"):
+            saveCatalogRecord(self.directory, snapshot.record, {"summary_sqft": "46,000 (whole hotel 2025)"})
+        snapshot.close()
+
+    def testConflictingWebsiteCorrectionDoesNotSelectTheDirectoryCount(self):
+        self.editor.window.destroy()
+        self.writeCsv(WEBSITE_CHECKS, "source_id site_id county status source rooms summary_rooms", [
+            ["first", "A", "Jefferson", "operator", "Operator one", "110", ""],
+            ["second", "A", "Jefferson", "operator", "Operator two", "110", ""],
+            ["summary", "A", "Jefferson", "Audit summary", "Kentucky hotel website audit", "", "110 (operator)"],
+        ])
+        editor = self.openEditor()
+        self.selectHotel(editor)
+        index = next(i for i, row in enumerate(editor.catalogRows) if row["id"] == "first")
+        editor.catalogTree.selection_set(str(index))
+        check = editor.openCatalogRecord()
+        check.showField("rooms")
+        check.value.delete("1.0", "end")
+        check.value.insert("1.0", "125")
+        self.assertTrue(check.saveField(), check.status.get())
+        self.assertEqual(editor.matches.item("A", "values")[-2], "—")
+        self.assertIn("Corrected website sources disagree on room counts.", editor.sizeSummary.get())
+        check.close()
+
     def testBrowseThenCorrectExistingSaleAndReopen(self):
         editor = self.editor
         self.assertEqual(set(editor.matches.get_children()), {"A", "B"}, editor.status.get())
@@ -102,6 +201,87 @@ class CatalogEditorTests(unittest.TestCase):
         self.assertEqual(editor.pages.tab(editor.eventsPage, "state"), "normal")
         self.assertEqual(editor.profile["name"].get(), "Riverfront Hotel")
 
+    def testCurrentDimensionsAndDatedDimensionsSurviveReopeningIndependently(self):
+        editor = self.editor
+        self.assertEqual(tuple(editor.matches["columns"]), ("Hotel", "County", "Rooms", "Area (sq ft)"))
+        self.selectHotel(editor, "B")
+        self.assertEqual(editor.matches.item("B", "values")[-2:], ("75", "—"))
+        self.assertIn("Unknown", editor.sizeSummary.get())
+
+        self.selectHotel(editor)
+        self.assertEqual(editor.profile["sqft"].get(), "")
+        saleIndex = next(i for i, row in enumerate(editor.catalogRows)
+                         if row["source"] == "Kentucky_property_values.csv")
+        self.assertEqual(editor.catalogTree.item(str(saleIndex), "values")[-2:], ("96", "45,000"))
+
+        editor.profile["rooms"].set("108")
+        editor.profile["sqft"].set("52,000")
+        self.assertTrue(editor.saveProfile(), editor.status.get())
+        editor.fill(editor.entry, dict(kind="Closed sale", scope="Hotel only",
+                                       period="2008-04-09", amount="1200000", rooms="80", sqft="41,500",
+                                       sourceNote="Closing package, building schedule"))
+        self.assertTrue(editor.saveEntry(), editor.status.get())
+        editor.window.destroy()
+        reopened = self.openEditor()
+        self.selectHotel(reopened)
+        self.assertEqual(reopened.matches.item("A", "values")[-2:], ("108", "52,000"))
+        self.assertIn("108", reopened.sizeSummary.get())
+        self.assertIn("52,000", reopened.sizeSummary.get())
+        self.assertEqual(reopened.profile["rooms"].get(), "108")
+        self.assertEqual(reopened.profile["sqft"].get().replace(",", ""), "52000")
+        entryId, = reopened.history.get_children()
+        self.assertEqual(reopened.history.item(entryId, "values")[-2:], ("80", "41,500"))
+        saleIndex = next(i for i, row in enumerate(reopened.catalogRows)
+                         if row["source"] == "Kentucky_property_values.csv")
+        self.assertEqual(reopened.catalogTree.item(str(saleIndex), "values")[-2:], ("96", "45,000"))
+
+    def testDatedSaleAreaAppearsWithoutBecomingACurrentMeasurement(self):
+        editor = self.editor
+        self.selectHotel(editor, "B")
+        editor.fill(editor.entry, dict(kind="Closed sale", scope="Hotel only", period="2019-07-22",
+                                       amount="2500000", sqft="48,750", sourceNote="Sale survey"))
+        self.assertTrue(editor.saveEntry(), editor.status.get())
+        self.assertEqual(editor.profile["sqft"].get(), "")
+        for text in (editor.matches.item("B", "values")[-1], editor.sizeSummary.get()):
+            self.assertIn("48,750", text)
+            self.assertIn("2019", text)
+
+        editor.profile["notes"].insert("1.0", "Contact front desk for parking information.")
+        self.assertTrue(editor.saveProfile(), editor.status.get())
+        saved = readManualHotel(self.directory, "B")
+        self.assertEqual(saved["notes"], "Contact front desk for parking information.")
+        self.assertIsNone(saved["rooms"])
+        self.assertIsNone(saved["sqft"])
+        self.assertEqual(editor.matches.item("B", "values")[-2], "75")
+
+        editor.profile["sqft"].set("50,000")
+        self.assertTrue(editor.saveProfile(), editor.status.get())
+        self.assertEqual(editor.matches.item("B", "values")[-1], "50,000")
+        self.assertNotIn("48,750", editor.sizeSummary.get())
+        editor.profile["sqft"].set("")
+        self.assertTrue(editor.saveProfile(), editor.status.get())
+        editor.window.destroy()
+        reopened = self.openEditor()
+        self.selectHotel(reopened, "B")
+        self.assertEqual(reopened.profile["sqft"].get(), "")
+        for text in (reopened.matches.item("B", "values")[-1], reopened.sizeSummary.get()):
+            self.assertIn("48,750", text)
+            self.assertIn("2019", text)
+
+    def testCorrectedListedRoomsRefreshWithoutBorrowingAnotherHotelsArea(self):
+        editor = self.editor
+        self.selectHotel(editor, "B")
+        directoryRecord = self.openRecord(editor, "Kentucky_hotel_directory.csv")
+        directoryRecord.showField("listed_rooms")
+        directoryRecord.value.delete("1.0", "end")
+        directoryRecord.value.insert("1.0", "89")
+        self.assertTrue(directoryRecord.saveField(), directoryRecord.status.get())
+        directoryRecord.close()
+        self.assertEqual(editor.matches.item("B", "values")[-2:], ("89", "—"))
+        self.assertIn("89", editor.sizeSummary.get())
+        self.assertIn("Unknown", editor.sizeSummary.get())
+        self.assertEqual(editor.profile["sqft"].get(), "")
+
     def testBrowseFilterAndEditLaterPageOfCountyRates(self):
         self.editor.window.destroy()
         rows = [["Graves", "2025", f"rate{i}", "school", f"School district {i}", "23.4", "40", "2025 tax book", ""]
@@ -111,6 +291,9 @@ class CatalogEditorTests(unittest.TestCase):
         editor = self.openEditor()
         label, groupId = next(group for group in REGIONAL_GROUPS if group[1].endswith("Kentucky_property_tax_rates.csv"))
         editor.showCatalogGroup(groupId, label)
+        self.assertNotIn("#all", editor.catalogTree["displaycolumns"])
+        self.assertNotIn("Rooms", editor.catalogTree["displaycolumns"])
+        self.assertNotIn("Area (sq ft)", editor.catalogTree["displaycolumns"])
         self.assertEqual(len(editor.catalogTree.get_children()), 100)
         self.assertIn("126", editor.catalogCount.get())
         editor.nextPage.invoke()

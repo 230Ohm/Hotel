@@ -7,7 +7,8 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
-from historyInfo.hotelCatalog import MAP_SITE_ID, MARKET_SITE_ID, REGIONAL_GROUPS, listCatalogSites, readCatalogRecords, saveCatalogRecord, syncCatalog
+from historyInfo.hotelCatalog import MAP_SITE_ID, MARKET_SITE_ID, REGIONAL_GROUPS, WEBSITE_CHECKS, listCatalogSites, readCatalogRecords, saveCatalogRecord, syncCatalog
+from historyInfo.hotelDimensions import formattedCount, listDatedHotelDimensions, listWebsiteSummaries, recordDimensions
 from historyInfo.manualHotels import listManualHotels, readManualHotel, saveManualHotel
 
 
@@ -74,7 +75,13 @@ def catalogSummary(record):
         if rate:
             money = displayValue("price", rate) + " ADR"
     edited = "Yes" if record["original"] != fields else ""
-    return record["label"], detail, period, money, edited
+    if record["source"] == WEBSITE_CHECKS:
+        status = fields.get("status", "").replace("_", " ").capitalize()
+        if record["original"].get("status") == "Audit summary":
+            status = "Dated audit summary"
+        return (status, fields.get("source", ""), fields.get("as_of") or fields.get("checked_on") or "",
+                "", edited, *recordDimensions(record))
+    return record["label"], detail, period, money, edited, *recordDimensions(record)
 
 
 def regionalSummary(record):
@@ -119,7 +126,10 @@ class CatalogRecordWindow:
         body.pack(fill="both", expand=True)
         body.columnconfigure(0, weight=1)
         body.rowconfigure(1, weight=1)
-        ttk.Label(body, text=record["source"], wraplength=600).grid(row=0, column=0, sticky="w", pady=(0, 6))
+        sourceLabel = record["source"]
+        if record["source"] == WEBSITE_CHECKS and record["original"].get("status") == "Audit summary":
+            sourceLabel = "Dated audit summary. To update a measurement, edit the individual website check."
+        ttk.Label(body, text=sourceLabel, wraplength=600).grid(row=0, column=0, sticky="w", pady=(0, 6))
         self.table = HotelRecordsWindow.makeTable(body, 1, ("Field", "Saved value"), (210, 420), height=7)
         self.table.bind("<<TreeviewSelect>>", self.selectField)
         ttk.Label(body, textvariable=self.currentLabel).grid(row=2, column=0, sticky="w", pady=(8, 2))
@@ -224,7 +234,7 @@ class HotelRecordsWindow:
         self.window = tk.Toplevel(parent)
         self.window.title("Hotel records")
         self.window.geometry(
-            f"{min(920, self.window.winfo_screenwidth() - 30)}x{min(670, self.window.winfo_screenheight() - 65)}"
+            f"{min(1180, self.window.winfo_screenwidth() - 30)}x{min(710, self.window.winfo_screenheight() - 65)}"
         )
         self.directory, self.counties, self.service, self.onSaved = (
             directory,
@@ -236,6 +246,8 @@ class HotelRecordsWindow:
         self.listings = {}
         self.manual = {}
         self.directorySites = {}
+        self.datedSizes = {}
+        self.websiteSummaries = {}
         self.catalogRows = []
         self.catalogText = []
         self.filteredRows = []
@@ -248,6 +260,7 @@ class HotelRecordsWindow:
         self.siteCount = tk.StringVar(self.window)
         self.search = tk.StringVar(self.window)
         self.heading = tk.StringVar(self.window, "New hotel")
+        self.sizeSummary = tk.StringVar(self.window)
         self.status = tk.StringVar(self.window)
         self.profile = {}
         self.entry = {}
@@ -263,7 +276,8 @@ class HotelRecordsWindow:
         left.rowconfigure(2, weight=1)
         ttk.Label(left, text="Find by hotel, street or county").grid(row=0, column=0, sticky="w")
         ttk.Entry(left, textvariable=self.search).grid(row=1, column=0, sticky="ew", pady=(3, 8))
-        self.matches = self.makeTable(left, 2, ("Hotel", "County"), (150, 85))
+        self.matches = self.makeTable(left, 2, ("Hotel", "County", "Rooms", "Area (sq ft)"),
+                                      (173, 80, 100, 146), horizontal=True)
         self.matches.bind("<<TreeviewSelect>>", self.selectListedHotel)
         ttk.Button(left, text="New hotel", command=self.newHotel).grid(row=3, column=0, sticky="w", pady=6)
         ttk.Button(left, text="Louisville case study", command=self.showCaseStudy).grid(
@@ -289,6 +303,7 @@ class HotelRecordsWindow:
         ttk.Label(right, textvariable=self.heading, font=("Segoe UI", 13, "bold"), wraplength=440).pack(
             anchor="w", pady=(0, 5)
         )
+        self.sizeLabel = ttk.Label(right, textvariable=self.sizeSummary, wraplength=550)
         self.pages = ttk.Notebook(right)
         self.pages.pack(fill="both", expand=True)
         details = ttk.Frame(self.pages, padding=8)
@@ -309,8 +324,9 @@ class HotelRecordsWindow:
         self.placeSelector.pack()
         self.placeSelector.bind("<<ComboboxSelected>>", self.filterCatalogRecords)
         ttk.Entry(filters, textvariable=self.catalogQuery).pack(side="left", fill="x", expand=True)
-        self.catalogTree = self.makeTable(catalog, 2, ("Record type", "Detail", "Date", "Amount", "Edited"),
-                                          (129, 116, 79, 92, 45), height=6)
+        self.catalogTree = self.makeTable(catalog, 2, ("Record type", "Detail", "Date", "Amount", "Edited",
+                                                       "Rooms", "Area (sq ft)"),
+                                          (132, 109, 85, 89, 48, 117, 225), height=6, horizontal=True)
         actions = ttk.Frame(catalog)
         actions.grid(row=3, column=0, sticky="ew", pady=6)
         self.openRecordButton = ttk.Button(actions, text="View or edit record", command=self.openCatalogRecord,
@@ -352,7 +368,7 @@ class HotelRecordsWindow:
                 ("street", "Street address"),
                 ("city", "City"),
                 ("rooms", "Current room count"),
-                ("sqft", "Current floor area (sq ft)"),
+                ("sqft", "Whole-hotel floor area (sq ft)"),
             )
         ):
             self.field(
@@ -368,9 +384,13 @@ class HotelRecordsWindow:
         ttk.Button(details, text="Save hotel details", command=self.saveProfile).grid(
             row=4, column=0, sticky="w", pady=8
         )
+        ttk.Label(details, text="Use guest rooms and total hotel floor area across all floors. "
+                  "Leave unknown values blank. Dated measurements belong in the sale or construction entry.",
+                  wraplength=480).grid(row=5, column=0, columnspan=2, sticky="w")
 
         self.history = self.makeTable(
-            events, 0, ("Record", "Period", "Scope", "Amount ($)"), (110, 78, 88, 100), height=3, span=2
+            events, 0, ("Record", "Period", "Scope", "Amount ($)", "Rooms", "Area (sq ft)"),
+            (110, 78, 88, 100, 55, 90), height=3, span=2, horizontal=True
         )
         self.history.bind("<<TreeviewSelect>>", self.selectObservation)
         ttk.Button(events, text="New entry", command=self.newObservation).grid(
@@ -417,17 +437,21 @@ class HotelRecordsWindow:
         self.window.protocol("WM_DELETE_WINDOW", self.close)
 
     @staticmethod
-    def makeTable(parent, row, columns, widths, height=12, span=1):
+    def makeTable(parent, row, columns, widths, height=12, span=1, horizontal=False):
         box = ttk.Frame(parent)
         box.grid(row=row, column=0, columnspan=span, sticky="nsew")
         tree = ttk.Treeview(box, columns=columns, show="headings", selectmode="browse", height=height)
+        if horizontal:
+            scroll = ttk.Scrollbar(box, orient="horizontal", command=tree.xview)
+            scroll.pack(side="bottom", fill="x")
+            tree.configure(xscrollcommand=scroll.set)
         bar = ttk.Scrollbar(box, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         tree.pack(side="left", fill="both", expand=True)
         for name, width in zip(columns, widths):
             tree.heading(name, text=name)
-            tree.column(name, width=width, minwidth=44, stretch=True)
+            tree.column(name, width=width, minwidth=width if horizontal else 44, stretch=True)
         return tree
 
     def field(self, parent, fields, key, label, row, column, options=None, wide=False, multiline=False):
@@ -546,10 +570,14 @@ class HotelRecordsWindow:
             search = " ".join((row["label"], row["source"], *(str(v) for v in values.values() if v))).casefold()
             self.catalogText.append((location, search))
         regional = siteId in self.regionalIds
+        columns = ("Record type", "Detail", "Date", "Amount", "Edited") if (
+            regional or siteId in (MAP_SITE_ID, MARKET_SITE_ID)
+        ) else ("Record type", "Date", "Rooms", "Area (sq ft)", "Amount", "Detail", "Edited")
+        self.catalogTree.configure(displaycolumns=columns)
         self.catalogTree.heading("Record type", text="Location" if regional else "Record type")
         self.catalogTree.heading("Amount", text="Value" if regional else "Amount")
         self.catalogHint.configure(text="" if regional else
-            "Each row comes from a source record. Several records can describe the same sale or construction project.")
+            "Each row shows what its source reported. Check the date and scope before using a measurement.")
         self.placeSelector.configure(values=("All locations", *sorted(locations)))
         if len(locations) > 1:
             self.placeBox.pack(side="right", padx=(6, 0))
@@ -633,7 +661,23 @@ class HotelRecordsWindow:
     def reloadList(self):
         self.manual = {row["siteId"]: row for row in listManualHotels(self.directory)}
         self.directorySites = {row["siteId"]: row for row in listCatalogSites(self.directory)}
+        self.datedSizes = listDatedHotelDimensions(self.directory)
+        self.websiteSummaries = listWebsiteSummaries(self.directory)
         self.filterHotels()
+
+    def displaySize(self, siteId, *, labelDirectory=False):
+        manual = self.manual.get(siteId, {})
+        summary = self.websiteSummaries.get(siteId, {})
+        flags = set(summary.get("size_scope", "").split("|"))
+        dated = self.datedSizes.get(siteId, {})
+        listed = formattedCount(self.directorySites.get(siteId, {}).get("rooms"))
+        rooms, area = formattedCount(manual.get("rooms")), formattedCount(manual.get("sqft"))
+        if not rooms and flags.isdisjoint(("closed", "rooms_conflict")):
+            directoryText = f"{listed} (directory)" if listed and labelDirectory else listed
+            rooms = summary.get("summary_rooms") or directoryText or dated.get("rooms")
+        if not area and flags.isdisjoint(("closed", "sqft_conflict")):
+            area = summary.get("summary_sqft") or dated.get("sqft")
+        return rooms, area
 
     def filterHotels(self, *_):
         terms = self.search.get().strip().casefold().split()
@@ -641,6 +685,8 @@ class HotelRecordsWindow:
         for siteId in self.directorySites.keys() | self.manual.keys():
             directory = self.directorySites.get(siteId, {})
             row = {**directory, **self.manual.get(siteId, {})}
+            if not row.get("rooms"):
+                row["rooms"] = directory.get("rooms")
             label = " ".join(str(values.get(key) or "") for values in (directory, row)
                              for key in ("name", "county", "street", "city", "aliases")).casefold()
             if all(term in label for term in terms):
@@ -651,7 +697,10 @@ class HotelRecordsWindow:
         self.listings = records
         self.matches.delete(*self.matches.get_children())
         for siteId, row in sorted(records.items(), key=lambda item: (item[1]["name"].casefold(), item[1]["county"])):
-            self.matches.insert("", "end", iid=siteId, values=(row["name"], row["county"]))
+            rooms, area = self.displaySize(siteId)
+            self.matches.insert("", "end", iid=siteId, values=(
+                row["name"], row["county"], rooms or "—", area or "—",
+            ))
         self.siteCount.set(f"{len(records):,} hotel{'s' if len(records) != 1 else ''}")
         if self.siteId in records:
             self.matches.selection_set(self.siteId)
@@ -679,9 +728,17 @@ class HotelRecordsWindow:
         self.loadCatalogRecords(siteId)
         hotel = readManualHotel(self.directory, siteId)
         self.hotel, self.siteId = hotel, siteId
-        self.fill(self.profile, hotel or self.listings.get(siteId, {}))
+        profile = hotel or self.listings.get(siteId, {})
+        if hotel is None and siteId in self.websiteSummaries:
+            profile = {**profile, "rooms": "", "sqft": ""}
+        self.fill(self.profile, profile)
         self.previousProfile = self.read(self.profile)
         self.heading.set(self.previousProfile["name"])
+        rooms, area = self.displaySize(siteId, labelDirectory=True)
+        note = self.websiteSummaries.get(siteId, {}).get("note", "")
+        text = f"Rooms: {rooms or 'Unknown'}       Whole-hotel floor area (sq ft): {area or 'Unknown'}"
+        self.sizeSummary.set(text + ("\n" + note if note else ""))
+        self.sizeLabel.pack(before=self.pages, anchor="w", pady=(0, 6))
         self.resetObservation()
         self.history.delete(*self.history.get_children())
         for fact in (hotel or {}).get("observations", []):
@@ -695,6 +752,8 @@ class HotelRecordsWindow:
                     fact["period"],
                     "Hotel" if fact["scope"] == "hotel" else "Mixed / partial",
                     f"{fact['amount']:,.2f}",
+                    formattedCount(fact["rooms"]) or "—",
+                    formattedCount(fact["sqft"]) or "—",
                 ),
             )
 
@@ -719,6 +778,8 @@ class HotelRecordsWindow:
         self.history.delete(*self.history.get_children())
         self.resetObservation()
         self.heading.set("New hotel")
+        self.sizeSummary.set("")
+        self.sizeLabel.pack_forget()
         self.pages.select(self.detailsPage)
 
     def resetObservation(self):
@@ -772,6 +833,9 @@ class HotelRecordsWindow:
             return False
         for key in ("rooms", "sqft"):
             profile[key] = profile[key].replace(",", "") or None
+        if self.siteId and not self.hotel and profile["rooms"] == self.previousProfile["rooms"]:
+            # Keep an unchanged directory count tied to its listing when saving other hotel details.
+            profile["rooms"] = None
         observation = None
         if includeEvent:
             observation = self.read(self.entry)
@@ -781,6 +845,7 @@ class HotelRecordsWindow:
             for key in ("rooms", "sqft"):
                 observation[key] = observation[key].replace(",", "") or None
         isNew = self.hotel is None
+        newSite = self.siteId is None
         try:
             siteId = saveManualHotel(
                 self.directory,
@@ -795,12 +860,15 @@ class HotelRecordsWindow:
             self.status.set(str(exc))
             return False
         try:
-            self.loadProfile(siteId)
             self.reloadList()
+            self.loadProfile(siteId)
+            if siteId in self.listings:
+                self.matches.selection_set(siteId)
+                self.matches.see(siteId)
             self.onSaved()
             if includeEvent:
                 self.status.set("Saved. Select a history row to read or correct it.")
-            elif isNew:
+            elif newSite:
                 self.pages.select(self.eventsPage)
                 self.status.set(
                     "Hotel saved. Add a completed construction cost or a closed sale when you have one."
