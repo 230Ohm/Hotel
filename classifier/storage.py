@@ -5,6 +5,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from regression import Sale
+from historyInfo.manualHotels import SCHEMA as MANUAL_SCHEMA
+from pricing.hotelSaleHistory import salePeriodBounds
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -33,6 +35,7 @@ def connect(path: Path) -> sqlite3.Connection:
         );
         CREATE INDEX IF NOT EXISTS events_site_period ON events(site_id, period);
     """)
+    db.executescript(MANUAL_SCHEMA)
     return db
 
 
@@ -81,24 +84,40 @@ def saveSale(db, *, site_id, fips, name, street, period, price, sqft, source):
         return event_id
 
 
-def trainingSales(db):
-    """Prioritize a published event when a manually entered sale later appears in a CSV."""
+def trainingSales(db, *, asOf=None, manualCutoff=None):
+    """Read unique sales, using a dated, matched area only when the published event lacks one."""
     rows = db.execute("""
-        SELECT e.event_id, e.site_id, e.sale_year, c.name AS county, e.sqft, e.price, e.origin,
-               e.period
+        SELECT e.event_id, e.site_id, e.sale_year, c.name AS county, e.sqft, e.price, e.period,
+               a.sqft AS added_area, a.available_by AS area_date, f.available_by AS fact_date
         FROM events e JOIN counties c ON c.fips = e.fips
-        WHERE e.site_id IS NOT NULL AND e.kind = 'Reported sale' AND e.price > 0 AND e.sqft > 0
+        LEFT JOIN manual_sale_areas x ON x.event_id=e.event_id
+        LEFT JOIN manual_hotel_facts a ON a.observation_id=x.observation_id
+        LEFT JOIN manual_hotel_facts f ON e.event_id='local-fact-sale-' || f.observation_id
+        WHERE e.site_id IS NOT NULL AND e.kind = 'Reported sale' AND e.price > 0
         ORDER BY e.origin, e.event_id
     """)
     result = []
     seen = set()
+    deadlines = [day.isoformat() for day in (asOf, manualCutoff) if day is not None]
+    deadline = min(deadlines) if deadlines else None
     for row in rows:
+        if asOf is not None:
+            period = salePeriodBounds(row['period'])
+            if not period or period[1] >= asOf:
+                continue
+        if deadline and row['fact_date'] and row['fact_date'] >= deadline:
+            continue
+        area = row['sqft']
+        if (not area or area <= 0) and (not deadline or (row['area_date'] and row['area_date'] < deadline)):
+            area = row['added_area']
+        if not area or area <= 0:
+            continue
         key = (row['site_id'], row['period'], row['price'])
         if key in seen:
             continue
         seen.add(key)
         result.append(Sale(row['event_id'], row['site_id'], row['sale_year'],
-                           row['county'], row['sqft'], row['price']))
+                           row['county'], area, row['price']))
     return result
 
 
@@ -109,6 +128,8 @@ def inventorySummary(db):
                count(CASE WHEN kind = 'Reported sale' THEN 1 END) AS reported,
                count(CASE WHEN kind = 'Reported sale' AND (price IS NULL OR price <= 0) THEN 1 END) AS no_price,
                count(CASE WHEN kind = 'Reported sale' AND price > 0 AND (sqft IS NULL OR sqft <= 0)
+                          AND NOT EXISTS (SELECT 1 FROM manual_sale_areas x JOIN manual_hotel_facts f
+                              ON f.observation_id=x.observation_id WHERE x.event_id=events.event_id AND f.sqft>0)
                           THEN 1 END) AS no_area,
                count(CASE WHEN kind = 'Reported sale' AND price > 0 AND sqft > 0
                           AND site_id IS NULL THEN 1 END) AS no_site

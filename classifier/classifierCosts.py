@@ -4,6 +4,7 @@ from collections import defaultdict
 from math import isfinite
 from pathlib import Path
 
+from historyInfo.researchFiles import hasResearchCsv
 from pricing.developmentCosts import buildDateBounds, readCostRows
 
 
@@ -64,7 +65,7 @@ def addCostEvidence(store, directory):
     directory = Path(directory)
     buildsPath = directory / "Kentucky_hotel_new_builds.csv"
     costsPath = directory / "Kentucky_hotel_build_costs.csv"
-    if not buildsPath.is_file() or not costsPath.is_file():
+    if not hasResearchCsv(buildsPath) or not hasResearchCsv(costsPath):
         return
     builds = defaultdict(list)
     for build in readCostRows(buildsPath):

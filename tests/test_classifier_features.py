@@ -79,21 +79,37 @@ class ClassifierFeaturesTests(unittest.TestCase):
         self.assertEqual((features["rooms"], features["sqft"], features["buildCost"]), (125,70000,39000000))
         self.assertEqual(store.trainingSamples(), [])
 
-    def testLocalCalendarMonthRequiresReleasedMatchingGeography(self):
-        self.writeCsv("Kentucky_classifier_source_dates.csv", [dict(source="market release", available_by="2024-05-25")])
-        self.evidence.execute("INSERT INTO monthly_performance VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                              ("Fayette","Fayette hotel market","2024-04","in_county_market","fy",70,125,None,
-                               "star","market release","p.2"))
-        annual = dict(county="Fayette",county_fips="21067",geography_fips="21067",geography_evidence="entire county",
-                      evidence_type="countywide",year="2023",period_start="2023-01-01",period_end="2023-12-31",
-                      market_id="fy",source="market release",room_rate_usd="110",occupancy_pct="60")
-        self.writeCsv("Kentucky_STAR_annual.csv", [annual])
+    def testOwnerPerformanceStaysWithThePropertyAndMarketInputsAreIgnored(self):
+        self.writeCsv("Kentucky_classifier_source_dates.csv", [dict(source="owner release", available_by="2024-05-25")])
+        self.evidence.execute("INSERT INTO property_sites VALUES(?,?,?)", ("Fayette", "Hotel B", "b"))
+        self.evidence.executemany("INSERT INTO monthly_performance VALUES(?,?,?,?,?,?,?,?,?,?,?)", [
+            ("Fayette", "Hotel B", "2024-04", "subject", "subject-b", 70, 125, None, "owner", "owner release", "p.2"),
+            ("Fayette", "Hotel B", "2024-04", "subject", "licensed", 90, 200, None, "star", "licensed source", "p.2"),
+            ("Fayette", "market", "2024-04", "in_county_market", "county", 80, 150, None, "owner", "owner release", "p.3")])
+        # A legacy private file may remain in a data folder, even with obsolete columns.
+        self.writeCsv("Kentucky_STAR_annual.csv", [dict(archived="unused")])
         store = self.readStore()
-        self.assertNotIn("marketMonthlyAdr", store.featuresFor("Fayette", date(2024, 5, 20), "b"))
-        f = store.featuresFor("Fayette", date(2024, 5, 26), "b")
-        self.assertEqual((f["marketAdr"],f["marketOccupancy"],f["marketMonthlyAdr"],f["marketMonthlyOccupancy"]), (110,60,125,70))
-        self.assertNotIn("hotelMonthlyAdr", f)
-        self.assertNotIn("marketMonthlyAdr", store.featuresFor("Adair", date(2024, 5, 26), "a"))
+        self.assertNotIn("hotelMonthlyAdr", store.featuresFor("Fayette", date(2024, 5, 20), "b"))
+        facts = store.featuresFor("Fayette", date(2024, 5, 26), "b")
+        self.assertEqual((facts["hotelMonthlyAdr"], facts["hotelMonthlyOccupancy"]), (125, 70))
+        self.assertFalse(any(key.startswith("market") for key in facts))
+        self.assertNotIn("hotelMonthlyAdr", store.featuresFor("Fayette", date(2024, 5, 26)))
+        self.assertNotIn("hotelMonthlyAdr", store.featuresFor("Adair", date(2024, 5, 26), "a"))
+
+    def testSaleBrandRequiresIndependentPreSalePublication(self):
+        self.addSale("2018", "2018-08-01", 2200000, "county source")
+        self.addSale("2020", "2020-04-01", 3100000, "county source")
+        row = dict(eventId="2018", siteId="a", county="Adair", brand="La Quinta Inn & Suites",
+                   serviceLevel="limited", stayType="transient", stage="established", comparisonUse="operating hotel",
+                   availableBy="2019-01-01", source="closing", priorBrandSource="", brandKnownBy="", sqft="", areaSource="")
+        self.writeCsv("Kentucky_hotel_sale_brands.csv", [row, dict(row, eventId="2020", brand="Best Western",
+                      availableBy="2021-01-01", priorBrandSource="owner opening release", brandKnownBy="2019-01-01")])
+        store = self.readStore()
+        older, newer = store.trainingSamples()
+        self.assertNotIn("brand", older.features)
+        self.assertEqual(newer.features["brand"], "Best Western")
+        self.assertNotIn("brand", store.featuresFor("Adair", date(2026, 1, 1), "a"))
+        self.assertEqual(store.featuresFor("Adair", date(2026, 1, 1), "a", brand="Hampton")["brand"], "Hampton Inn")
 
     def testCurrentDirectoryRoomsRequireUnambiguousSiteAndCurrentValuation(self):
         clean = dict(site_id="a", county="Adair", listed_rooms="70", identity_review="")

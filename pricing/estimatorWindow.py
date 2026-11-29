@@ -7,8 +7,10 @@ import sys
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, font, messagebox, ttk
+from weakref import WeakSet
 
 from pricing.estimatorService import loadEstimator
+from pricing.revenueGuideline import benchmarkDescription, revenueGuidelineText
 
 
 PAPER = "#f6f8f4"
@@ -20,6 +22,7 @@ LINE = "#c7d4c8"
 ERROR = "#8e3527"
 DATA_ERRORS = (OSError, ValueError, KeyError, sqlite3.Error, csv.Error)
 CITY_ALIASES = {"Jefferson": "Louisville", "Fayette": "Lexington"}
+MANUAL_OPERATING_DATA = "Enter my own occupancy and ADR"
 
 
 def countyLabel(county):
@@ -67,9 +70,6 @@ def styleWindow(root):
     styles.configure("TEntry", padding=5, fieldbackground=WHITE)
     styles.configure("TCombobox", padding=4)
     styles.map("TCombobox", fieldbackground=[("readonly", WHITE)])
-    styles.configure("Mode.Toolbutton", padding=(8, 7), font=(body, 11), background="#e7eee7")
-    styles.map("Mode.Toolbutton", background=[("selected", GREEN), ("active", "#d3e1d6")],
-               foreground=[("selected", WHITE), ("!selected", INK)])
     styles.configure("Action.TButton", padding=(15, 8), background=GREEN, foreground=WHITE, font=(body, 11, "bold"))
     styles.map("Action.TButton", background=[("pressed", "#103f30"), ("active", "#104c38")], foreground=[("!disabled", WHITE)])
     styles.configure("Quiet.TButton", padding=(6, 4), font=(body, 10))
@@ -80,18 +80,21 @@ class EstimatorWindow:
         self.root = root
         self.service = service
         self.directory = None
-        self.selectedSite = None
-        self.matches = []
         self.lastResult = None
-        self.updating = False
         self.detailsVisible = False
-        self.mode = tk.StringVar(root, "existing")
-        self.search, self.county, self.city = [tk.StringVar(root) for _ in range(3)]
+        self.brand = tk.StringVar(root)
+        self.county, self.city = tk.StringVar(root), tk.StringVar(root)
         self.rooms, self.sqft = tk.StringVar(root), tk.StringVar(root)
-        self.rangeText, self.supportText, self.statusText, self.errorText = [tk.StringVar(root) for _ in range(4)]
-        self.detailText, self.subjectText, self.sizeHelp = [tk.StringVar(root) for _ in range(3)]
+        self.occupancy, self.adr = tk.StringVar(root), tk.StringVar(root)
+        self.guidelineText = tk.StringVar(root)
+        self.benchmarks = []
+        self.benchmark = None
+        self.benchmarkNote = tk.StringVar(root)
+        self.benchmarkOccupancy, self.benchmarkAdr = tk.StringVar(root), tk.StringVar(root)
+        self.rangeText, self.supportText, self.errorText = [tk.StringVar(root) for _ in range(3)]
+        self.detailText, self.subjectText = tk.StringVar(root), tk.StringVar(root)
         root.title("Kentucky hotel estimator")
-        iconPath = Path(__file__).with_name("hotel.ico")
+        iconPath = Path(__file__).resolve().parents[1] / "hotel.ico"
         if sys.platform == "win32" and iconPath.is_file():
             root.iconbitmap(default=str(iconPath))
         styleWindow(root)
@@ -113,8 +116,8 @@ class EstimatorWindow:
         root.bind("<MouseWheel>", self.scrollWheel, add="+")
         root.bind("<FocusIn>", self.followFocus, add="+")
         root.bind("<Return>", self.enter, add="+")
-        ttk.Label(self.body, text="Kentucky hotel estimator", style="Title.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(self.body, text="Find a sale-price range for a whole hotel.", style="Subtle.TLabel").grid(row=1, column=0, sticky="w", pady=(0, 12))
+        ttk.Label(self.body, text="New hotel sale-price estimate", style="Title.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(self.body, text="Estimate your proposed hotel’s sale-price range from recorded Kentucky sales.", style="Subtle.TLabel").grid(row=1, column=0, sticky="w", pady=(0, 12))
         self.form = self.card(2)
         self.buildForm()
         self.result = self.card(3)
@@ -125,13 +128,13 @@ class EstimatorWindow:
         self.dateText = tk.StringVar(root)
         ttk.Label(self.footer, textvariable=self.dateText, style="Subtle.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Button(self.footer, text="Change data folder…", command=self.changeFolder, style="Quiet.TButton").grid(row=0, column=1, sticky="e")
-        self.mode.trace_add("write", lambda *_: self.changeMode())
-        self.search.trace_add("write", lambda *_: self.searchChanged())
         self.county.trace_add("write", lambda *_: self.countyChanged())
-        for var in (self.city, self.rooms, self.sqft):
+        for var in (self.brand, self.city):
+            var.trace_add("write", lambda *_: self.resetBenchmark())
+        for var in (self.rooms, self.sqft, self.occupancy, self.adr):
             var.trace_add("write", lambda *_: self.inputChanged())
         self.refreshService(service)
-        self.searchEntry.focus_set()
+        self.countyBox.focus_set()
 
     def card(self, row):
         frame = ttk.Frame(self.body, padding=(15, 12), style="Card.TFrame", borderwidth=1, relief="solid")
@@ -141,33 +144,8 @@ class EstimatorWindow:
 
     def buildForm(self):
         form = self.form
-        ttk.Label(form, text="Which hotel are you estimating?", style="Field.TLabel").grid(row=0, column=0, sticky="w")
-        modes = ttk.Frame(form, style="Card.TFrame")
-        modes.grid(row=1, column=0, sticky="ew", pady=(3, 10))
-        modes.columnconfigure((0, 1), weight=1, uniform="mode")
-        self.existingButton = ttk.Radiobutton(modes, text="Existing hotel", value="existing", variable=self.mode, style="Mode.Toolbutton")
-        self.proposedButton = ttk.Radiobutton(modes, text="Proposed hotel", value="proposed", variable=self.mode, style="Mode.Toolbutton")
-        self.existingButton.grid(row=0, column=0, sticky="ew")
-        self.proposedButton.grid(row=0, column=1, sticky="ew", padx=(3, 0))
-        self.existing = ttk.Frame(form, style="Card.TFrame")
-        self.existing.grid(row=2, column=0, sticky="ew")
-        self.existing.columnconfigure(0, weight=1)
-        ttk.Label(self.existing, text="Find your hotel", style="Field.TLabel").grid(row=0, column=0, sticky="w")
-        self.searchEntry = ttk.Entry(self.existing, textvariable=self.search)
-        self.searchEntry.grid(row=1, column=0, sticky="ew", pady=(3, 1))
-        self.resultsList = tk.Listbox(self.existing, height=3, activestyle="dotbox", bg=WHITE, fg=INK, selectbackground=GREEN,
-                                      selectforeground=WHITE, exportselection=False, highlightcolor=GREEN)
-        self.resultsList.grid(row=2, column=0, sticky="ew")
-        self.resultsList.bind("<ButtonRelease-1>", self.clickMatch)
-        self.resultsList.bind("<Return>", self.enterMatch)
-        self.searchEntry.bind("<Down>", self.focusMatches)
-        self.searchEntry.bind("<Return>", self.searchEnter)
-        self.searchEntry.bind("<Escape>", self.closeMatches)
-        self.resultsList.bind("<Escape>", self.closeMatches)
-        self.searchStatus = ttk.Label(self.existing, textvariable=self.statusText, style="Note.TLabel", wraplength=580)
-        self.searchStatus.grid(row=3, column=0, sticky="w", pady=(2, 0))
         self.proposed = ttk.Frame(form, style="Card.TFrame")
-        self.proposed.grid(row=2, column=0, sticky="ew")
+        self.proposed.grid(row=0, column=0, sticky="ew")
         self.proposed.columnconfigure((0, 1), weight=1, uniform="proposed")
         ttk.Label(self.proposed, text="Kentucky county", style="Field.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Label(self.proposed, text="City (optional)", style="Field.TLabel").grid(row=0, column=1, sticky="w", padx=(8, 0))
@@ -176,20 +154,37 @@ class EstimatorWindow:
         self.cityEntry = ttk.Entry(self.proposed, textvariable=self.city, width=12)
         self.cityEntry.grid(row=1, column=1, sticky="ew", padx=(8, 0), pady=(3, 0))
         sizes = ttk.Frame(form, style="Card.TFrame")
-        sizes.grid(row=3, column=0, sticky="ew", pady=(9, 0))
+        sizes.grid(row=1, column=0, sticky="ew", pady=(9, 0))
         sizes.columnconfigure((0, 1), weight=1, uniform="size")
-        ttk.Label(sizes, text="Number of rooms", style="Field.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(sizes, text="Floor area (sq ft)", style="Field.TLabel").grid(row=0, column=1, sticky="w", padx=(8, 0))
+        ttk.Label(sizes, text="Planned rooms (optional)", style="Field.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(sizes, text="Planned floor area (sq ft, optional)", style="Field.TLabel").grid(row=0, column=1, sticky="w", padx=(8, 0))
         self.roomsEntry = ttk.Entry(sizes, textvariable=self.rooms, width=12)
         self.sqftEntry = ttk.Entry(sizes, textvariable=self.sqft, width=12)
         self.roomsEntry.grid(row=1, column=0, sticky="ew", pady=(3, 0))
         self.sqftEntry.grid(row=1, column=1, sticky="ew", padx=(8, 0), pady=(3, 0))
-        self.helpLabel = ttk.Label(form, textvariable=self.sizeHelp, style="Note.TLabel")
-        self.helpLabel.grid(row=4, column=0, sticky="w", pady=(3, 0))
+        from pricing.hotelComparables import BRAND_FORMATS
+        ttk.Label(sizes,text="Planned brand (optional)",style="Field.TLabel").grid(row=2,column=0,sticky="w")
+        ttk.Combobox(sizes,textvariable=self.brand,values=("",*sorted(BRAND_FORMATS))).grid(row=3,column=0,sticky="ew")
+        ttk.Label(sizes, text="Use Kentucky operating data (optional)", style="Field.TLabel").grid(
+            row=4, column=0, columnspan=2, sticky="w", pady=(7, 0))
+        self.benchmarkBox = ttk.Combobox(
+            sizes, state="readonly", width=20, values=(MANUAL_OPERATING_DATA,), postcommand=self.loadBenchmarks)
+        self.benchmarkBox.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(3, 0))
+        self.benchmarkBox.bind("<<ComboboxSelected>>", self.applyBenchmark)
+        ttk.Label(sizes, text="Projected occupancy (0–100%, optional)", style="Field.TLabel").grid(
+            row=6, column=0, sticky="w", pady=(7, 0))
+        ttk.Label(sizes, text="Average daily rate ($, optional)", style="Field.TLabel").grid(
+            row=6, column=1, sticky="w", padx=(8, 0), pady=(7, 0))
+        self.occupancyEntry = ttk.Entry(sizes, textvariable=self.occupancy, width=12)
+        self.adrEntry = ttk.Entry(sizes, textvariable=self.adr, width=12)
+        self.occupancyEntry.grid(row=7, column=0, sticky="ew", pady=(3, 0))
+        self.adrEntry.grid(row=7, column=1, sticky="ew", padx=(8, 0), pady=(3, 0))
+        self.benchmarkNoteLabel = ttk.Label(sizes, textvariable=self.benchmarkNote, style="Note.TLabel", justify="left")
+        self.benchmarkNoteLabel.grid(row=8, column=0, columnspan=2, sticky="w", pady=(3, 0))
         self.errorLabel = ttk.Label(form, textvariable=self.errorText, style="Error.TLabel")
-        self.errorLabel.grid(row=5, column=0, sticky="w", pady=(4, 0))
+        self.errorLabel.grid(row=2, column=0, sticky="w", pady=(4, 0))
         self.estimateButton = ttk.Button(form, text="Estimate sale price", command=self.estimate, style="Action.TButton")
-        self.estimateButton.grid(row=6, column=0, sticky="w", pady=(9, 0))
+        self.estimateButton.grid(row=3, column=0, sticky="w", pady=(9, 0))
 
     def buildResult(self):
         self.subjectLabel = ttk.Label(self.result, textvariable=self.subjectText, style="Note.TLabel")
@@ -199,28 +194,34 @@ class EstimatorWindow:
         self.priceLabel.grid(row=2, column=0, sticky="w")
         self.supportLabel = ttk.Label(self.result, textvariable=self.supportText, style="Card.TLabel")
         self.supportLabel.grid(row=3, column=0, sticky="w", pady=(2, 7))
+        self.guidelineLabel = ttk.Label(self.result, textvariable=self.guidelineText, style="Card.TLabel", justify="left")
+        self.guidelineLabel.grid(row=4, column=0, sticky="w", pady=(2, 7))
         self.detailsButton = ttk.Button(self.result, text="How was this estimated?", command=self.toggleDetails, style="Quiet.TButton")
-        self.detailsButton.grid(row=4, column=0, sticky="w")
+        self.detailsButton.grid(row=5, column=0, sticky="w")
         self.detailLabel = ttk.Label(self.result, textvariable=self.detailText, justify="left", style="Note.TLabel")
-        self.detailLabel.grid(row=5, column=0, sticky="w", pady=(7, 0))
+        self.detailLabel.grid(row=6, column=0, sticky="w", pady=(7, 0))
 
     def refreshService(self, service):
         self.service = service
+        self.directory = getattr(service, "directory", self.directory)
         self.labels = {countyLabel(county): county for county in service.counties}
         self.countyBox.configure(values=tuple(self.labels))
         self.dateText.set(f"Valuation date: {service.asOf.strftime('%b %d, %Y')}")
-        self.changeMode()
+        if self.county.get() not in self.labels:
+            self.county.set("")
+        self.resetBenchmark()
 
     def resize(self, event):
         self.canvas.itemconfigure(self.innerWindow, width=event.width)
         width = max(150, event.width - 80)
-        for name in ("priceLabel", "subjectLabel", "searchStatus", "helpLabel", "errorLabel", "supportLabel", "detailLabel"):
+        for name in ("priceLabel", "subjectLabel", "errorLabel", "supportLabel", "detailLabel", "guidelineLabel",
+                     "benchmarkNoteLabel"):
             widget = getattr(self, name, None)
             if widget:
                 widget.configure(wraplength=width)
 
     def scrollWheel(self, event):
-        if event.widget in (self.resultsList, self.countyBox):
+        if event.widget == self.countyBox:
             return
         units = -int(event.delta / 120) if abs(event.delta) >= 120 else (-1 if event.delta > 0 else 1)
         if self.body.winfo_height() > self.canvas.winfo_height():
@@ -244,123 +245,68 @@ class EstimatorWindow:
             self.canvas.yview_moveto(max(0, offset + widget.winfo_height() - height + 6) / max(1, self.body.winfo_height()))
 
     def enter(self, event):
-        if event.widget in (self.roomsEntry, self.sqftEntry, self.cityEntry, self.estimateButton):
+        if event.widget in (self.roomsEntry, self.sqftEntry, self.cityEntry, self.occupancyEntry, self.adrEntry, self.estimateButton):
             self.estimate()
             return "break"
 
     def inputChanged(self):
-        if self.updating:
-            return
         self.lastResult = None
         self.detailsVisible = False
         self.rangeText.set("")
         self.supportText.set("")
+        self.guidelineText.set("")
         self.errorText.set("")
         self.errorLabel.grid_remove()
         self.result.grid_remove()
+        self.guidelineLabel.grid_remove()
+        self.detailsButton.grid_remove()
         self.detailLabel.grid_remove()
         self.detailsButton.configure(text="How was this estimated?")
 
-    def changeMode(self):
-        self.updating = True
-        for var in (self.search, self.county, self.city, self.rooms, self.sqft):
-            var.set("")
-        self.selectedSite = None
-        self.matches = []
-        self.resultsList.grid_remove()
-        self.sizeHelp.set("Both figures are optional. Leave them blank if you don’t know them.")
-        self.statusText.set("Search by hotel name, city, county or street.")
-        if self.mode.get() == "proposed":
-            self.existing.grid_remove()
-            self.proposed.grid()
-        else:
-            self.proposed.grid_remove()
-            self.existing.grid()
-        self.updating = False
-        self.inputChanged()
-
     def countyChanged(self):
-        if not self.updating:
-            self.city.set("")
-            self.inputChanged()
+        self.city.set("")
 
-    def searchChanged(self):
-        if self.updating:
+    def loadBenchmarks(self):
+        from pricing.kentuckyPerformance import kentuckyBenchmarks
+
+        county = self.labels.get(self.county.get(), self.county.get())
+        if not county or self.directory is None:
+            self.benchmarkNote.set("Choose a county and data folder to see available operating data.")
             return
-        self.inputChanged()
-        if self.selectedSite:
-            self.selectedSite = None
-            self.rooms.set("")
-            self.sqft.set("")
-            self.sizeHelp.set("Both figures are optional. Leave them blank if you don’t know them.")
-        self.resultsList.delete(0, "end")
-        term = self.search.get().strip()
-        self.matches = self.service.findHotels(None, term) if term else []
-        if not self.matches:
-            self.resultsList.grid_remove()
-            self.statusText.set("No hotels matched. Try a city or street." if term else "Search by hotel name, city, county or street.")
+        try:
+            rows = kentuckyBenchmarks(self.directory, county, brand=self.brand.get().strip() or None,
+                                      asOf=self.service.asOf)
+        except DATA_ERRORS as exc:
+            self.resetBenchmark()
+            self.benchmarkNote.set(f"Could not read Kentucky operating data. {exc}")
             return
-        for row in self.matches[:30]:
-            self.resultsList.insert("end", "  ·  ".join(str(row.get(k) or "") for k in ("name", "street", "city") if row.get(k)) + f"  ·  {row['county']} Co.")
-        self.resultsList.configure(height=min(4, len(self.matches)))
-        self.resultsList.grid()
-        count = len(self.matches)
-        self.statusText.set("One match. Click it or press Enter." if count == 1 else
-                            f"Showing 30 of {count} matches. Add a street or county to narrow the list." if count > 30 else
-                            f"{count} matches. Select your hotel.")
+        if self.benchmark is not None and self.benchmark not in rows:
+            self.resetBenchmark()
+        self.benchmarks = rows
+        self.benchmarkBox.configure(values=(MANUAL_OPERATING_DATA, *[f"{r['scope']} · {r['label']}" for r in rows]))
+        if not self.benchmark:
+            self.benchmarkNote.set("" if rows else "No documented occupancy and ADR pair is available for this selection.")
 
-    def closeMatches(self, event=None):
-        self.resultsList.grid_remove()
-        self.searchEntry.focus_set()
-        return "break"
+    def resetBenchmark(self):
+        self.benchmarks = []
+        self.benchmarkBox.configure(values=(MANUAL_OPERATING_DATA,))
+        self.benchmarkBox.current(0)
+        self.applyBenchmark()
 
-    def focusMatches(self, event=None):
-        if self.matches and self.selectedSite is None:
-            self.resultsList.grid()
-            self.resultsList.focus_set()
-            self.resultsList.selection_set(0)
-            self.resultsList.activate(0)
-        return "break"
-
-    def searchEnter(self, event=None):
-        if self.selectedSite:
-            self.estimate()
-        elif len(self.matches) == 1:
-            self.selectMatch(0)
+    def applyBenchmark(self, event=None):
+        selection = self.benchmarkBox.current()
+        self.benchmark = self.benchmarks[selection - 1] if 0 < selection <= len(self.benchmarks) else None
+        if self.benchmark is None:
+            self.occupancyEntry.configure(textvariable=self.occupancy, state="normal")
+            self.adrEntry.configure(textvariable=self.adr, state="normal")
+            self.benchmarkNote.set("")
         else:
-            self.focusMatches()
-        return "break"
-
-    def clickMatch(self, event):
-        index = self.resultsList.nearest(event.y)
-        bounds = self.resultsList.bbox(index) if index >= 0 else None
-        if bounds and bounds[1] <= event.y < bounds[1] + bounds[3]:
-            self.selectMatch(index)
-        return "break"
-
-    def enterMatch(self, event=None):
-        selected = self.resultsList.curselection()
-        if selected:
-            self.selectMatch(selected[0])
-        return "break"
-
-    def selectMatch(self, index):
-        if not 0 <= index < min(30, len(self.matches)):
-            return
+            self.benchmarkOccupancy.set(str(self.benchmark["occupancy"]))
+            self.benchmarkAdr.set(str(self.benchmark["adr"]))
+            self.occupancyEntry.configure(textvariable=self.benchmarkOccupancy, state="readonly")
+            self.adrEntry.configure(textvariable=self.benchmarkAdr, state="readonly")
+            self.benchmarkNote.set(benchmarkDescription(self.benchmark))
         self.inputChanged()
-        site = self.matches[index]
-        self.updating = True
-        self.selectedSite = site
-        self.search.set(site["name"])
-        facts = self.service.knownFacts(site["county"], siteId=site["id"])
-        self.rooms.set(displayValue(facts["rooms"]) if "rooms" in facts else "")
-        self.sqft.set(displayValue(facts["sqft"]) if "sqft" in facts else "")
-        self.updating = False
-        self.resultsList.grid_remove()
-        self.statusText.set(" · ".join(part for part in (site["street"], site["city"], site["county"] + " County") if part))
-        if self.rooms.get() or self.sqft.get():
-            self.sizeHelp.set("Known figures are filled in. You can change them for this estimate.")
-        self.roomsEntry.focus_set()
 
     def showError(self, message, widget):
         self.errorText.set(message)
@@ -370,11 +316,7 @@ class EstimatorWindow:
 
     def estimate(self):
         self.inputChanged()
-        existing = self.mode.get() == "existing"
-        if existing and not self.selectedSite:
-            self.showError("Select a hotel from the search results.", self.searchEntry)
-            return
-        county = self.selectedSite["county"] if existing else self.labels.get(self.county.get(), self.county.get())
+        county = self.labels.get(self.county.get(), self.county.get())
         if county not in self.service.counties:
             self.showError("Choose the county where you would build the hotel.", self.countyBox)
             return
@@ -388,15 +330,26 @@ class EstimatorWindow:
         except ValueError as exc:
             self.showError(str(exc), self.sqftEntry)
             return
+        guideline = revenueGuidelineText(rooms, self.occupancyEntry.get(), self.adrEntry.get())
+        if guideline:
+            if self.benchmark:
+                guideline += f"\nOperating data · {self.benchmark['scope']} · {self.benchmark['label']}"
+            self.guidelineText.set(guideline)
+            self.guidelineLabel.grid()
+        self.subjectText.set(f"Proposed hotel · {county} County")
         try:
-            result = self.service.estimate(county, self.selectedSite["id"] if existing else None, rooms=rooms,
-                                           sqft=sqft, city=None if existing else self.city.get().strip() or None)
+            result = self.service.estimate(
+                county, rooms=rooms, sqft=sqft, city=self.city.get().strip() or None,
+                brand=self.brand.get().strip() or None
+            )
         except DATA_ERRORS as exc:
+            if guideline:
+                self.rangeText.set("Sale tier unavailable")
+                self.result.grid()
             self.showError(str(exc), self.estimateButton)
             return
         self.lastResult = result
-        subject = self.selectedSite["name"] if existing else "Proposed hotel"
-        self.subjectText.set(f"{subject} · {county} County")
+        self.detailsButton.grid()
         band = result["band"]
         self.rangeText.set(band[:1].upper() + band[1:])
         local, total = result["localCount"], result["trainCount"]
@@ -422,6 +375,7 @@ class EstimatorWindow:
             lines.append(f"{probability:.0%}   {r['bands'][tier]}")
         lines.extend(["", "The estimate is the middle of the predicted price distribution.", "", "Information used"])
         lines.extend(f"{key}: {displayValue(value)}" for key, value in r["usedFeatures"].items())
+        lines.extend(["",self.service.historicalScores()])
         self.detailText.set("\n".join(lines))
         self.detailLabel.grid()
         self.detailsButton.configure(text="Hide estimate details")
@@ -441,16 +395,17 @@ def chooseData(root, initial=None):
             return None, None
         folder = Path(folder)
         try:
-            return folder, loadEstimator(folder)
+            return folder, loadEstimator(folder, sync=True)
         except DATA_ERRORS as exc:
             messagebox.showerror("Couldn’t open hotel data", f"{exc}\n\nChoose the folder containing your Kentucky hotel files.", parent=root)
             initial = folder.parent
 
 
-def openEstimator(dataDir=None):
+def openEstimator(dataDir=None, tab=None):
+    from pricing.roiWindow import RoiWindow
     root = tk.Tk()
     root.withdraw()
-    appDir = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+    appDir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
     defaults = ([Path(dataDir)] if dataDir is not None else
                 [appDir / "Hotel_data", Path.home() / "Downloads" / "Hotel_data"])
     service = None
@@ -458,7 +413,7 @@ def openEstimator(dataDir=None):
     for path in defaults:
         if path.is_dir():
             try:
-                service, directory = loadEstimator(path), path
+                service, directory = loadEstimator(path, sync=True), path
                 break
             except DATA_ERRORS as exc:
                 messagebox.showerror("Couldn’t open hotel data", f"{exc}\n\nChoose the folder containing your Kentucky hotel files.", parent=root)
@@ -468,8 +423,52 @@ def openEstimator(dataDir=None):
     if service is None:
         root.destroy()
         return
-    app = EstimatorWindow(root, service)
-    app.directory = directory
+    windows = WeakSet()
+
+    def attachWindow(window, folder, model):
+        def recordsChanged():
+            updated = loadEstimator(folder)
+            for view in tuple(windows):
+                if view.root.winfo_exists() and Path(view.directory).resolve() == Path(folder).resolve():
+                    view.refreshService(updated)
+
+        def priceWindow():
+            child = tk.Toplevel(window)
+            estimator = EstimatorWindow(child, app.service)
+            estimator.directory = folder
+            windows.add(estimator)
+            return estimator
+
+        def openFolder():
+            selected, estimator = chooseData(window, folder)
+            if estimator is not None:
+                child = tk.Toplevel(window)
+                try:
+                    attachWindow(child, selected, estimator)
+                except DATA_ERRORS as exc:
+                    child.destroy()
+                    messagebox.showerror("Couldn’t open hotel data",str(exc),parent=window)
+
+        app = RoiWindow(window, folder, model, priceWindow, recordsChanged)
+        windows.add(app)
+        menu = tk.Menu(window)
+        files = tk.Menu(menu, tearoff=False)
+        files.add_command(label="Hotel records…", command=app.openHotelRecords)
+        files.add_command(label="Open data folder in a new window…", command=openFolder)
+        files.add_command(label="Save comparison…", command=app.saveReviews)
+        files.add_command(label="Open comparison…", command=app.loadReviews)
+        menu.add_cascade(label="File", menu=files)
+        window.configure(menu=menu)
+        return app
+
+    try:
+        app = attachWindow(root, directory, service)
+        if tab:
+            app.selectTab(tab)
+    except DATA_ERRORS as exc:
+        messagebox.showerror("Couldn’t load the comparison", str(exc), parent=root)
+        root.destroy()
+        return
     root.deiconify()
     root.mainloop()
 

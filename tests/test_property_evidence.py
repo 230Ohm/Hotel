@@ -148,10 +148,9 @@ class PropertyEvidenceTests(unittest.TestCase):
         self.assertIn("Occupancy 0%  |  ADR unknown", hotel)
         self.assertNotIn("2024-04", hotel)
         self.assertNotIn("$230", hotel)
-        market = self.report("River Inn", scope="in_county_market")
-        self.assertIn("2024-04", market)
-        self.assertIn("Occupancy 63%  |  ADR $100.00  |  RevPAR $63.00 (derived)", market)
-        self.assertNotIn("2024-05", market)
+        self.assertEqual(self.evidence.execute("SELECT count(*) FROM monthly_performance").fetchone()[0], 1)
+        with self.assertRaises(ValueError):
+            self.report("River Inn", scope="in_county_market")
 
     def testInvalidLaterImportRollsBackEarlierTableReplacement(self):
         self.writeRows(BUILD_FILE, [self.buildRow()])

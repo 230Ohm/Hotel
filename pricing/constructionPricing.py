@@ -3,10 +3,14 @@
 from collections import defaultdict
 from statistics import median
 
-from historyInfo.countyHistory import HISTORY_END, HISTORY_START
+from datetime import date
 from pricing.developmentCosts import to2024Dollars
 from pricing.hotelSaleHistory import salePeriodBounds
 from historyInfo.propertyEvidence import COST_TYPES
+
+
+HISTORY_END = date.today()
+HISTORY_START = date(HISTORY_END.year - 10, HISTORY_END.month, min(HISTORY_END.day, 28) if HISTORY_END.month == 2 else HISTORY_END.day)
 
 
 def countyBuildBenchmarks(points, sqft):
