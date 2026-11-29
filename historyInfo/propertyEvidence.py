@@ -6,14 +6,15 @@ from math import isfinite
 from pathlib import Path
 import sqlite3
 
+from historyInfo.researchFiles import hasResearchCsv, openResearchCsv
 from pricing.developmentCosts import AMOUNT_LABELS
+from historyInfo.manualHotels import mergeManualBuilds
 
 
 DATABASE = "hotel_property_evidence.sqlite3"
 BUILD_FILE = "Kentucky_build_area_evidence.csv"
 FINANCE_FILE = "Kentucky_property_finance_evidence.csv"
 MONTH_FILE = "Kentucky_monthly_hotel_performance.csv"
-LEAD_FILE = "Kentucky_hotel_report_sources.csv"
 METRICS = {
     "loan_amount": "Loan", "loan_commitment": "Loan commitment", "loan_balance": "Loan balance",
     "bankruptcy_filing": "Bankruptcy filing", "seller_accounting_gain": "Seller's reported gain or loss on sale",
@@ -22,7 +23,7 @@ METRICS = {
 }
 COST_TYPES = {"reported_cost": "Reported completed project cost", "budget": "Development budget",
               "eligible_cost": "Certified eligible cost"}
-REPORT_TYPES = {"star": "STAR report", "str": "STR data", "owner": "Owner disclosure", "other": "Other published source"}
+REPORT_TYPES = {"owner": "Owner disclosure"}
 CONSTRUCTION_SCHEMA = """
     CREATE TABLE IF NOT EXISTS construction (
         project_id TEXT PRIMARY KEY, county TEXT NOT NULL, hotel TEXT NOT NULL, period TEXT NOT NULL,
@@ -34,7 +35,6 @@ REQUIRED_HEADERS = {
     BUILD_FILE: "hotel county project_id period cost_usd cost_kind benchmark cost_scope cost_source locator",
     FINANCE_FILE: "hotel county metric event_date value unit basis source locator market_id",
     MONTH_FILE: "hotel county period scope market_id report_type source locator",
-    LEAD_FILE: "hotel county source locator note",
     "Kentucky_120_county_comparison.csv": "county",
     "Kentucky_hotel_new_builds.csv": "build_id county hotel_name opening_period documented_build_year documented_area_sqft opening_or_build_source_url site_id",
     "Kentucky_hotel_build_costs.csv": "cost_id build_id county hotel_name cost_basis cost_scope source_url",
@@ -95,7 +95,7 @@ def openEvidence(directory):
 
 
 def readRows(path):
-    with path.open(encoding="utf-8-sig", newline="") as stream:
+    with openResearchCsv(path) as stream:
         reader = csv.DictReader(stream, strict=True)
         try:
             fields = reader.fieldnames or []
@@ -180,9 +180,11 @@ def financeRow(row):
 
 
 def monthlyRow(row):
+    if row["scope"] != "subject" or row["report_type"] != "owner":
+        return None
     requireFields(row, "hotel market_id source locator")
     period = isoPeriod(row["period"])
-    if len(period) != 7 or row["scope"] not in {"subject", "in_county_market"} or row["report_type"] not in REPORT_TYPES:
+    if len(period) != 7:
         raise ValueError("Expected a calendar month, a verified local scope and a report type.")
     occ, rate, revpar = (amount(row.get(key)) for key in ("occupancy_pct", "adr_usd", "revpar_usd"))
     if (all(value is None for value in (occ, rate, revpar)) or occ is not None and not 0 <= occ <= 100
@@ -190,11 +192,6 @@ def monthlyRow(row):
         raise ValueError("Invalid monthly hotel metric.")
     return (row["county"], row["hotel"], period, row["scope"], row["market_id"],
             occ, rate, revpar, row["report_type"], row["source"], row["locator"])
-
-
-def leadRow(row):
-    requireFields(row, "hotel source locator note")
-    return tuple(row[key] for key in ("county", "hotel", "source", "locator", "note"))
 
 
 def registerRow(row):
@@ -211,7 +208,7 @@ def projectCostRow(row):
 
 
 def annualRow(row):
-    if row["evidence_type"] == "property":
+    if row["evidence_type"] == "property" and row["report_type"] == "owner":
         if row["county_fips"] != row["geography_fips"] or not row["geography_evidence"].strip():
             raise ValueError("Single-property evidence needs verified county geography.")
         return (row["county"], row["market_name"], row["market_id"], int(row["year"]),
@@ -235,7 +232,7 @@ def copySales(evidence, salesDb, directory):
             evidence.execute("INSERT INTO sale_snapshot VALUES(?,?,?,?,?,?,?,?,?)", tuple(row))
             seen.add(key)
     detailPath = Path(directory) / "Kentucky_sale_financials.csv"
-    if detailPath.exists():
+    if hasResearchCsv(detailPath):
         for row in readRows(detailPath):
             if not all(row.get(key) for key in ("eventId", "siteId", "county", "hotel", "period", "price", "scope", "source")):
                 continue
@@ -252,6 +249,20 @@ def copySales(evidence, salesDb, directory):
                              (row["eventId"],row["siteId"],row["county"],hotel,row["period"],None,
                               price,row["scope"],row["source"]))
             seen.add(key)
+    # A later independent area disclosure can complete the retrospective property display.
+    # The classifier uses the disclosure's availability date for historical predictions.
+    for row in salesDb.execute("""SELECT x.event_id,f.sqft,f.source_note,f.available_by
+            FROM manual_sale_areas x JOIN manual_hotel_facts f USING(observation_id) WHERE f.sqft>0"""):
+        note = f" Floor area documented by {row['available_by']}: {row['source_note']}"
+        evidence.execute("""UPDATE sale_snapshot SET sqft=?,price_basis=COALESCE(price_basis,'') || ?
+                            WHERE event_id=? AND (sqft IS NULL OR sqft<=0)""",(row["sqft"],note,row["event_id"]))
+    from pricing.hotelComparables import readBrandReviews
+    for eventId,review in readBrandReviews(directory).items():
+        if review["sqft"] and review["availableBy"]<=date.today():
+            note=f" Floor area documented by {review['availableBy']}: {review['areaSource']}"
+            evidence.execute("""UPDATE sale_snapshot SET sqft=?,price_basis=COALESCE(price_basis,'') || ?
+                WHERE event_id=? AND site_id=? AND county=? AND sqft IS NULL""",
+                (review["sqft"],note,eventId,review["siteId"],review["county"]))
 
 
 def refreshEvidence(db, directory, salesDb=None):
@@ -260,16 +271,20 @@ def refreshEvidence(db, directory, salesDb=None):
     counties = {r["county"] for r in readRows(directory / "Kentucky_120_county_comparison.csv")}
     imports = (
         (BUILD_FILE, "construction", buildRow), (FINANCE_FILE, "financial_events", financeRow),
-        (MONTH_FILE, "monthly_performance", monthlyRow), (LEAD_FILE, "report_sources", leadRow),
+        (MONTH_FILE, "monthly_performance", monthlyRow),
         ("Kentucky_hotel_new_builds.csv", "project_register", registerRow),
         ("Kentucky_hotel_build_costs.csv", "project_costs", projectCostRow),
         ("Kentucky_county_hotel_performance.csv", "annual_subject", annualRow),
     )
     with db:
         db.execute("BEGIN IMMEDIATE")
+        # Purge legacy market statistics from working snapshots even when source files are absent.
+        db.execute("DELETE FROM report_sources")
+        db.execute("DELETE FROM monthly_performance WHERE scope <> 'subject' OR report_type <> 'owner'")
+        db.execute("DELETE FROM annual_subject WHERE report_type <> 'owner'")
         for filename, table, parseRow in imports:
             path = directory / filename
-            if not path.is_file():
+            if not hasResearchCsv(path):
                 continue
             db.execute(f"DELETE FROM {table}")
             for line, row in enumerate(readRows(path), 2):
@@ -290,13 +305,16 @@ def refreshEvidence(db, directory, salesDb=None):
                 SELECT c.name, s.name, min(s.site_id) FROM sites s JOIN counties c ON s.fips=c.fips
                 GROUP BY c.name, lower(s.name) HAVING count(*)=1""")
             db.executemany("INSERT OR IGNORE INTO property_sites VALUES (?,?,?)", names)
-        for filename, siteField in (("Kentucky_sale_financials.csv","siteId"), (LEAD_FILE,"site_id"),
+        for filename, siteField in (("Kentucky_sale_financials.csv","siteId"),
                                     (MONTH_FILE,"site_id"), (FINANCE_FILE,"site_id"), (BUILD_FILE,"site_id")):
             path = directory / filename
-            if path.is_file():
+            if hasResearchCsv(path):
                 links = ((r["county"],r["hotel"],r[siteField]) for r in readRows(path)
-                         if r.get(siteField) and r["county"] in counties and r.get("scope") != "in_county_market")
+                         if r.get(siteField) and r["county"] in counties and
+                         (filename != MONTH_FILE or (r.get("scope") == "subject" and r.get("report_type") == "owner")))
                 db.executemany("INSERT OR IGNORE INTO property_sites VALUES (?,?,?)", links)
+        if salesDb is not None:
+            mergeManualBuilds(db, salesDb)
 
 
 def constructionPoints(db):

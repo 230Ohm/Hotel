@@ -7,6 +7,9 @@ from math import isfinite
 from pathlib import Path
 import sqlite3
 
+from historyInfo.researchFiles import openResearchCsv
+from historyInfo.manualHotels import mergeManualSales
+
 
 COUNTIES = "Kentucky_120_county_comparison.csv"
 SITES = "Kentucky_hotel_directory.csv"
@@ -14,7 +17,7 @@ EVENTS = "Kentucky_property_values.csv"
 
 
 def records(path, required, key):
-    with path.open(encoding="utf-8-sig", newline="") as stream:
+    with openResearchCsv(path) as stream:
         reader = csv.DictReader(stream)
         missing = set(required) - set(reader.fieldnames or ())
         if missing:
@@ -91,6 +94,11 @@ def importData(db, directory: Path):
             GROUP BY m.site_id HAVING count(*) = 1
         """).fetchall()
         for match in matches:
+            if db.execute("SELECT 1 FROM manual_hotel_profiles WHERE site_id=?", (match["manual_id"],)).fetchone():
+                if db.execute("SELECT 1 FROM manual_hotel_profiles WHERE site_id=?", (match["published_id"],)).fetchone():
+                    continue
+                db.execute("UPDATE manual_hotel_profiles SET site_id=? WHERE site_id=?",
+                           (match["published_id"], match["manual_id"]))
             db.execute("UPDATE events SET site_id = ? WHERE site_id = ?",
                        (match["published_id"], match["manual_id"]))
             db.execute("DELETE FROM sites WHERE site_id = ?", (match["manual_id"],))
@@ -114,3 +122,4 @@ def importData(db, directory: Path):
                       r["price_basis"], r["note"]))
             except (ValueError, OverflowError, sqlite3.IntegrityError) as exc:
                 raise ValueError(f"{EVENTS}, {r['event_id']}: {exc}") from exc
+        mergeManualSales(db, directory)

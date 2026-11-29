@@ -5,16 +5,14 @@ import csv
 from datetime import date
 from math import isfinite
 from pathlib import Path
-import re
 import sqlite3
 import sys
 from contextlib import closing
 
+from historyInfo.hotelCatalog import hasCatalogEdits, syncCatalog
 from historyInfo.csv_import import importData
 from two_stage import evaluate, fitTwoStage
 import classifier.storage as storage
-from historyInfo.comparison import STUDY_ROOMS, compareMarkets, promptMarketYear
-from historyInfo.countyHistory import compareCountyHistory
 from pricing.constructionPricing import plotBuildPoints, printBuildBenchmarks
 from historyInfo.propertyEvidence import DATABASE, constructionPoints, copySales, openEvidence, refreshEvidence
 from historyInfo.propertyLookup import browsePropertyEvidence, printPropertyEvidence
@@ -35,21 +33,6 @@ def floorArea(prompt, *, optional=False):
     if not text.isascii() or not text.isdigit() or not 0 < int(text) < 2**63:
         raise ValueError("Enter a positive whole number of square feet.")
     return int(text)
-
-
-def promptRoomCount():
-    number = r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)"
-    while True:
-        text = input(f"Hotel rooms or inclusive range (e.g. 40-100, Enter for {STUDY_ROOMS}): ").strip()
-        if not text:
-            return STUDY_ROOMS
-        match = re.fullmatch(rf"({number})(?:\s*(?:[-–—]|to)\s*({number}))?", text, re.IGNORECASE)
-        if match:
-            low = int(match[1].replace(",", ""))
-            high = int((match[2] or match[1]).replace(",", ""))
-            if 1 <= low <= high:
-                return low if low == high else (low, high)
-        print("Enter a positive whole number or an ascending range such as 40-100.")
 
 
 def location(db):
@@ -91,7 +74,7 @@ def addSale(db):
     if not isfinite(price) or price <= 0:
         raise ValueError("Enter a positive, finite sale price.")
     sqft = floorArea("Floor area at sale in sq ft (Enter if unknown): ", optional=True)
-    source = inputRequired("Source URL or document reference: ")
+    source = inputRequired("Document reference (e.g. deed book and page): ")
     area_text = f"{sqft:,} sq ft" if sqft is not None else "floor area unknown"
     print(f"\n{name} | {street} | {county['name']} County")
     print(f"{period.isoformat()} | ${price:,.2f} | {area_text}\nSource: {source}")
@@ -165,7 +148,7 @@ def plotSaleEstimate(ax, sqft, sales):
     )
 
 
-def predictions(db, evidence=None):
+def predictions(db, evidence=None, directory=None):
     import matplotlib.pyplot as plt
 
     sqft = floorArea("Hotel floor area in sq ft: ")
@@ -174,6 +157,18 @@ def predictions(db, evidence=None):
     fig, ax = plt.subplots(figsize=(10.5, 6.2))
     saleDots = ax.scatter([row.sqft for row in sales], [row.price for row in sales],
                           color="slategray", alpha=.7, picker=5, label=f"Recorded sale ({len(sales)})")
+    reviewedDots = None
+    extraSales = []
+    if directory is not None:
+        from pricing.hotelComparables import HotelComparables
+        usedIds = {sale.event_id for sale in sales}
+        extraSales = [sale for group in HotelComparables(directory).sales.values() for sale in group
+                      if sale["sqft"] and sale["eventId"] not in usedIds
+                      and sale["availableBy"] <= date.today()]
+        if extraSales:
+            reviewedDots = ax.scatter([s["sqft"] for s in extraSales], [s["price"] for s in extraSales],
+                                      marker="o", facecolors="none", edgecolors="#7a3761", picker=5,
+                                      label=f"Reviewed operating sale, additional floor area ({len(extraSales)})")
     plotSaleEstimate(ax, sqft, sales)
     buildArtists = plotBuildPoints(ax, points)
     printBuildBenchmarks(points, sqft)
@@ -193,6 +188,10 @@ def predictions(db, evidence=None):
                                                    (sale.event_id,)).fetchone()
                     if propertyRow:
                         printPropertyEvidence(evidence, sale.county, propertyRow["hotel"])
+            elif reviewedDots is not None and event.artist is reviewedDots:
+                row = extraSales[index]
+                print(f"\n{row['hotel']} | {row['county']} County | {row['period']} | "
+                      f"{row['sqft']:,} sq ft | sale ${row['price']:,.0f}\n{row['source']}\n{row['areaSource']}")
             elif event.artist in buildArtists:
                 row = buildArtists[event.artist][index]
                 printPropertyEvidence(evidence, row["county"], row["hotel"])
@@ -214,8 +213,22 @@ def predictions(db, evidence=None):
     plt.show()
 
 
-def evaluation(db):
-    report = evaluate(storage.trainingSales(db), 2025)
+def evaluation(db, directory=None):
+    cutoff = date(2025, 1, 1)
+    if directory is not None and hasCatalogEdits(directory):
+        from tempfile import TemporaryDirectory
+        from historyInfo.researchFiles import researchSnapshot
+        from pricing.estimatorService import copyDatabase
+
+        with TemporaryDirectory(prefix="ky-holdout-") as scratch:
+            local = Path(scratch)
+            copyDatabase(directory / "hotels.sqlite3", local / "hotels.sqlite3")
+            with researchSnapshot(directory, local, cutoff), closing(storage.connect(local / "hotels.sqlite3")) as snapshot:
+                importData(snapshot, directory)
+                sales = storage.trainingSales(snapshot, manualCutoff=cutoff)
+    else:
+        sales = storage.trainingSales(db, manualCutoff=cutoff)
+    report = evaluate(sales, 2025)
     print("\n2025 holdout. Training uses earlier sales at other properties.")
     printTiers(report.model)
     print("Global comparison model:")
@@ -245,9 +258,15 @@ def inventory(db):
           f"{t['no_area']} missing/invalid area, {t['no_site']} unmatched sites, {repeated} repeated sales.")
 
 
+def openDesktop(directory, tab=None):
+    from pricing.estimatorWindow import openEstimator
+    openEstimator(directory, tab=tab)
+
+
 def run(directory):
     if not directory.is_dir():
         raise ValueError(f"Data folder does not exist: {directory}")
+    syncCatalog(directory)
     with closing(storage.connect(directory / "hotels.sqlite3")) as db, closing(openEvidence(directory)) as evidence:
         importData(db, directory)
         refreshEvidence(evidence, directory, db)
@@ -259,21 +278,27 @@ def run(directory):
             with evidence:
                 copySales(evidence, salesDb, directory)
 
+        def desktop(tab=None):
+            openDesktop(directory, tab)
+            # A desktop edit can change a deal, its eligibility, or the hotel directory.
+            importData(db, directory)
+            refreshEvidence(evidence, directory, db)
+
         options = {
             "1": recordSale,
-            "2": evaluation,
-            "3": lambda db: predictions(db, evidence),
-            "4": lambda db: compareCountyHistory(directory, promptRoomCount()),
-            "5": lambda db: compareMarkets(db, directory, rooms=promptRoomCount(), year=promptMarketYear(db, directory), showPlot=True),
+            "2": lambda db: evaluation(db, directory),
+            "3": lambda db: predictions(db, evidence, directory),
+            "4": lambda db: desktop(),
+            "5": lambda db: desktop("County map"),
             "6": lambda db: browsePropertyEvidence(evidence),
             "7": lambda db: openHotelClassifier(db, evidence, directory),
         }
         while True:
             print("\n1. Add a sale   2. Evaluate pooled sale model   3. Compare sale price and build cost by sq ft")
-            print("4. Buy existing, build new, or view county hotel stats (room count or range)")
-            print("5. Compare a year or year range using in-county STR hotel markets")
+            print("4. Build a new hotel · construction costs, cash flow and resale")
+            print("5. County land and ROI map · all Kentucky counties and metros")
             print("6. Look up hotel costs, financials, bankruptcy filings and monthly room performance")
-            print("7. Classify a whole hotel's sale-price tier using property and county data (default)   Q. Quit")
+            print("7. Estimate the sale-price tier for a proposed hotel (default)   Q. Quit")
             choice = input("Choose [7]: ").strip().casefold() or "7"
             if choice == "q":
                 return

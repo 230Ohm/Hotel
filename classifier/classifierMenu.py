@@ -1,12 +1,15 @@
 """Interactive whole-hotel sale-price classification and out-of-time model comparison."""
 
 from collections import Counter
+import csv
 from datetime import date
 from math import isfinite
+import sqlite3
 
 from classifier.classifierFeatures import HotelFeatureStore, PUBLIC_NUMERIC
 from classifier.classifierModel import evaluateClassifier, evaluateRecentYears, fitClassifier
-import storage
+from classifier import storage
+from pricing.revenueGuideline import benchmarkDescription, revenueGuidelineText
 
 
 def chooseCounty(db):
@@ -24,23 +27,6 @@ def chooseCounty(db):
         print("Enter a Kentucky county name or five-digit FIPS. Louisville is in Jefferson County.")
 
 
-def chooseHotel(db, county):
-    while True:
-        term = input("Existing hotel name or street (Enter for a hypothetical hotel): ").strip()
-        if not term:
-            return None, "Hypothetical hotel"
-        matches = storage.findSites(db, county["fips"], term)
-        if not matches or len(matches) > 25:
-            print(f"{len(matches)} directory matches. Try a different name or street.")
-            continue
-        for n, row in enumerate(matches, 1):
-            print(f"  {n}. {row['name']} | {row['street']} | {row['city']}")
-        choice = input("Choose hotel number (Enter to search again): ").strip()
-        if choice.isascii() and choice.isdigit() and len(choice) <= 2 and 1 <= int(choice) <= len(matches):
-            row = matches[int(choice) - 1]
-            return row["site_id"], row["name"]
-
-
 def askAsOf():
     while True:
         raw = input("Valuation date YYYY-MM-DD (Enter for today): ").strip()
@@ -55,14 +41,14 @@ def askAsOf():
         print("Enter a calendar date in YYYY-MM-DD format.")
 
 
-def askNumber(label, *, positive=False, whole=False, maximum=None, allowNegative=False):
+def askNumber(label, *, positive=False, whole=False, maximum=None):
     while True:
         raw = input(label).strip()
         if not raw:
             return None
         try:
             number = float(raw.removeprefix("$").replace(",", ""))
-            if (isfinite(number) and (allowNegative or number >= 0) and (not positive or number > 0)
+            if (isfinite(number) and number >= 0 and (not positive or number > 0)
                     and (not whole or number.is_integer()) and (maximum is None or number <= maximum)):
                 return int(number) if whole else number
         except ValueError:
@@ -70,11 +56,12 @@ def askNumber(label, *, positive=False, whole=False, maximum=None, allowNegative
         print("Enter a value in the range shown, or press Enter to leave it blank.")
 
 
-def optionalHotelFacts(retained):
-    keys = [key for key in PUBLIC_NUMERIC if key in retained and key not in {"sqft", "rooms", "valuationYear"}]
+def optionalBuildBudget(retained):
+    keys = [key for key in PUBLIC_NUMERIC
+            if key in retained and (key.startswith("budget") or key in {"buildBudget", "loanCommitment"})]
     if not keys:
         return {}
-    if input("Add another known property or local market figure? [y/N]: ").strip().casefold() not in {"y", "yes"}:
+    if input("Add a known construction budget or loan commitment? [y/N]: ").strip().casefold() not in {"y", "yes"}:
         return {}
     overrides = {}
     for n, key in enumerate(keys, 1):
@@ -87,21 +74,14 @@ def optionalHotelFacts(retained):
             print(f"Choose 1 through {len(keys)}.")
             continue
         key = keys[int(choice) - 1]
-        if key == "priorBankruptcyFiling":
-            print("Use 1 for a documented prior filing. Leave unknown history blank.")
-            value = askNumber(f"{PUBLIC_NUMERIC[key]}: ", whole=True, positive=True, maximum=1)
-        else:
-            percent = "occupancy" in key.casefold()
-            unit = " (0–100%)" if percent else ""
-            value = askNumber(f"{PUBLIC_NUMERIC[key]}{unit}: ", maximum=100 if percent else None,
-                              allowNegative=key in {"netIncome", "operatingIncome"})
+        value = askNumber(f"{PUBLIC_NUMERIC[key]}: ")
         if value is not None:
             overrides[key] = value
 
 
 def featureLabel(key):
     return PUBLIC_NUMERIC.get(key, {"county": "County", "city": "City", "valuationYear": "Valuation year",
-                                    "district": "Local district"}.get(key, key))
+                                    "district": "Local district", "brand": "Hotel brand", "serviceLevel": "Service level", "stayType": "Stay type"}.get(key, key))
 
 
 def showCoverage(samples, model):
@@ -127,27 +107,63 @@ def priceBands(cutoffs):
     return {"Lower": f"at or below {low}", "Middle": f"above {low} through {high}", "Upper": f"above {high}"}
 
 
-def classifyHotel(db, store):
+def chooseOperatingInputs(directory, county, brand, asOf):
+    if directory is not None:
+        from pricing.kentuckyPerformance import kentuckyBenchmarks
+
+        try:
+            records = kentuckyBenchmarks(directory, county, brand=brand, asOf=asOf)
+        except (OSError, ValueError, KeyError, sqlite3.Error, csv.Error) as exc:
+            records = None
+            print(f"Could not read Kentucky operating data. {exc}")
+        if records:
+            print("Available Kentucky operating data")
+            for i, row in enumerate(records, 1):
+                print(f"  {i}. {row['scope']} · {row['label']} · {row['occupancy']:g}% occupancy · "
+                      f"${row['adr']:,.2f} ADR")
+            while True:
+                raw = input("Use Kentucky operating data? Choose its number, or press Enter for your own inputs: ").strip()
+                if not raw:
+                    break
+                if raw.isascii() and raw.isdigit() and len(raw) <= len(str(len(records))) and 1 <= int(raw) <= len(records):
+                    row = records[int(raw) - 1]
+                    print(benchmarkDescription(row))
+                    return row["occupancy"], row["adr"]
+                print(f"Enter a number from 1 to {len(records)}, or leave it blank.")
+        elif records is not None:
+            print("No documented Kentucky occupancy and ADR pair is available for this selection.")
+    occupancy = input("Projected annual occupancy, 0–100% (Enter if unknown): ")
+    adr = input("Average daily room rate (ADR) in dollars (Enter if unknown): ")
+    return occupancy, adr
+
+
+def classifyHotel(db, store, directory=None):
     countyRow = chooseCounty(db)
     if countyRow is None:
         return
     county = countyRow["name"]
-    siteId, name = chooseHotel(db, countyRow)
-    city = None if siteId else input("City within this county (Enter if unknown): ").strip() or None
+    city = input("Proposed city (Enter if unknown): ").strip() or None
     asOf = askAsOf()
-    samples = [s for s in store.trainingSamples(before=asOf) if siteId is None or s.siteId != siteId]
+    if directory is not None and asOf < date.today():
+        from historyInfo.hotelCatalog import hasCatalogEdits
+        from pricing.estimatorService import loadEstimator
+
+        if hasCatalogEdits(directory):
+            store = loadEstimator(directory, asOf=asOf).store
+    sqft = askNumber("Planned floor area in sq ft (Enter if unknown): ", positive=True, whole=True)
+    rooms = askNumber("Planned room count (Enter if unknown): ", positive=True, whole=True)
+    brand = input("Planned brand (Enter if unknown): ").strip() or None
+    occupancy, adr = chooseOperatingInputs(directory, county, brand, asOf)
+    print(f"\nProposed hotel | {county} County | {asOf}")
+    guideline = revenueGuidelineText(rooms, occupancy, adr)
+    if guideline:
+        print(guideline)
+    samples = store.trainingSamples(before=asOf)
     model = fitClassifier(samples)
-    existing = store.featuresFor(county, asOf, siteId, city=city)
-    for key in ("sqft", "rooms"):
-        if key in existing:
-            print(f"  Recorded {featureLabel(key)}: {existing[key]:,}")
-    sqft = askNumber("Floor area in sq ft (Enter to use recorded value or leave unknown): ", positive=True, whole=True)
-    rooms = askNumber("Number of rooms (Enter to use recorded value or leave unknown): ", positive=True, whole=True)
-    overrides = optionalHotelFacts(model.featureKeys)
-    features = store.featuresFor(county, asOf, siteId, sqft=sqft, rooms=rooms, overrides=overrides, city=city)
+    overrides = optionalBuildBudget(model.featureKeys)
+    features = store.featuresFor(county, asOf, sqft=sqft, rooms=rooms, overrides=overrides, city=city, brand=brand)
     result = model.predict(features)
     bands = priceBands(model.cutoffs)
-    print(f"\n{name} | {county} County | {asOf}")
     print(f"Predicted whole-hotel sale-price tier: {result.tier} ({bands[result.tier]}).")
     print("Estimated probabilities and historical sale-price bands (nominal USD):")
     for tier, band in bands.items():
@@ -167,21 +183,24 @@ def classifyHotel(db, store):
     if not localCount:
         print("This county has no labeled sales in this fit. The estimate relies on patterns learned elsewhere in Kentucky.")
     locationAndYear = {"valuationYear", "county", "city", "district", "countyBuildCostPerSqft"}
-    if not any(key not in locationAndYear and not key.startswith("market") for key in used):
+    if not any(key not in locationAndYear for key in used):
         print("Few hotel-specific inputs support this tier. Check the training coverage under D.")
 
 
-def evaluateHotelClassifier(store):
+def evaluateHotelClassifier(store, directory=None):
+    from pricing.estimatorService import historicalSamples
+
+    vintage = historicalSamples(directory)
     samples = store.trainingSamples()
     year = askNumber("Holdout calendar year (Enter to test the last five complete years): ",
                      positive=True, whole=True, maximum=9999)
     if year is None:
-        report = evaluateRecentYears(samples, endYear=date.today().year - 1)
+        report = evaluateRecentYears(samples, endYear=date.today().year - 1, samplesForYear=vintage)
         print(f"\n{report.testCount} held-out sales across " + ", ".join(str(y) for y in report.years) + ".")
         for fold in report.folds:
             print(f"  {fold.year}: {fold.trainCount} earlier sales used to train, {fold.testCount} held out.")
     else:
-        report = evaluateClassifier(samples, holdoutYear=year)
+        report = evaluateClassifier(samples, holdoutYear=year, samplesForYear=vintage)
         print(f"\n{report.year} holdout | {report.trainCount} earlier training sales | {report.testCount} test sales "
               f"({report.knownAreaTestCount} with recorded area).")
         print("Training price bands: " + " | ".join(f"{tier} {band}" for tier, band in priceBands(report.cutoffs).items()))
@@ -194,14 +213,14 @@ def evaluateHotelClassifier(store):
 
 
 def openHotelClassifier(db, evidence, directory):
-    action = input("Whole-hotel price classifier: [Enter] classify, T test on past sales, D data coverage, Q back: ").strip().casefold()
+    action = input("New hotel sale-price classifier: [Enter] estimate a proposed hotel, T test on past sales, D data coverage, Q back: ").strip().casefold()
     if action == "q":
         return
     store = HotelFeatureStore(db, evidence, directory)
     if action in {"", "c"}:
-        classifyHotel(db, store)
+        classifyHotel(db, store, directory)
     elif action == "t":
-        evaluateHotelClassifier(store)
+        evaluateHotelClassifier(store, directory)
     elif action == "d":
         samples = store.trainingSamples()
         showCoverage(samples, fitClassifier(samples))

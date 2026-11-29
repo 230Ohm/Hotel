@@ -7,9 +7,12 @@ from math import isfinite
 from pathlib import Path
 from statistics import median
 
+from historyInfo.researchFiles import hasResearchCsv, openResearchCsv
 from classifier.classifierCosts import COST_FEATURES, addCostEvidence
 from classifier.classifierModel import HotelSample
+from historyInfo.manualHotels import FACT, PROFILE, addManualFeatures
 from pricing.hotelSaleHistory import salePeriodBounds
+from pricing.hotelComparables import brandFormat, readBrandReviews
 
 
 PUBLIC_NUMERIC = {
@@ -23,9 +26,7 @@ PUBLIC_NUMERIC = {
     "loanBalance": "Last disclosed outstanding balance ($)", "operatingIncome": "Last reported annual operating income ($)",
     "netIncome": "Last reported annual net income ($)", "priorBankruptcyFiling": "Documented past owner filing (1 = yes)",
     "hotelAdr": "Hotel annual average daily rate ($)", "hotelOccupancy": "Hotel annual occupancy (%)",
-    "marketAdr": "Local market annual average daily rate ($)", "marketOccupancy": "Local market annual occupancy (%)",
     "hotelMonthlyAdr": "Hotel monthly average daily rate ($)", "hotelMonthlyOccupancy": "Hotel monthly occupancy (%)",
-    "marketMonthlyAdr": "Local market monthly average daily rate ($)", "marketMonthlyOccupancy": "Local market monthly occupancy (%)",
 }
 FINANCE_KEYS = {"loan_amount": "loanAmount", "loan_commitment": "loanCommitment", "loan_balance": "loanBalance",
                 "operating_income": "operatingIncome", "net_income": "netIncome", "bankruptcy_filing": "priorBankruptcyFiling"}
@@ -33,9 +34,9 @@ FINANCE_KEYS = {"loan_amount": "loanAmount", "loan_commitment": "loanCommitment"
 
 def csvRows(directory, name):
     path = Path(directory) / name
-    if not path.is_file():
+    if not hasResearchCsv(path):
         return []
-    with path.open(encoding="utf-8-sig", newline="") as stream:
+    with openResearchCsv(path) as stream:
         return list(csv.DictReader(stream))
 
 
@@ -80,10 +81,15 @@ class HotelFeatureStore:
         self.observations = defaultdict(list)
         self.opened = defaultdict(set)
         self.countyCosts = defaultdict(list)
-        self.marketCities = {k: "owensboro" for k in ("owensboro-cvb-april-2025", "owensboro-cvb-2019-summary",
-                                                      "owensboro-edc-2024-summary", "owensboro-star-trend-2021")}
-        self.countyMarkets = set()
+        self.brandReviews = readBrandReviews(directory)
         self.readDate = date.today()
+        self.manualProfiles = {r["siteId"]: dict(r) for r in salesDb.execute(PROFILE)}
+        for siteId, profile in self.manualProfiles.items():
+            for key in ("name", "street", "city"):
+                if profile[key]:
+                    self.sites[siteId][key] = profile[key]
+        self.manualSales = {"local-fact-sale-" + str(r["observationId"]): dict(r)
+                            for r in salesDb.execute(FACT + " WHERE kind='sale' AND scope='hotel'")}
         self.listedRooms = {}
         for row in csvRows(directory, "Kentucky_hotel_directory.csv"):
             site = self.sites.get(row["site_id"])
@@ -92,20 +98,25 @@ class HotelFeatureStore:
                     and rooms.isascii() and rooms.isdigit() and int(rooms) > 0):
                 self.listedRooms[row["site_id"]] = int(rooms)
         self.releaseDates = {}
-        for rows in (csvRows(Path(__file__).parent, "classifierSourceDates.csv"),
+        for rows in (csvRows(Path(__file__).resolve().parent.parent, "classifierSourceDates.csv"),
                      csvRows(directory, "Kentucky_classifier_source_dates.csv")):
             for row in rows:
                 self.releaseDates[row["source"]] = date.fromisoformat(row["available_by"])
         self.sales = self.readSales(salesDb, directory)
+        for sale in self.sales:
+            review = self.brandReviews.get(sale["eventId"])
+            if review and review["sqft"] and review["areaSource"]:
+                # This is the sale-period size reported in a subsequently published comparison.
+                self.observations[sale["id"]].append((sale["last"],review["availableBy"],"sqft",float(review["sqft"])))
         for r in salesDb.execute("""SELECT site_id, period, appraisal, source FROM events
                 WHERE kind='Appraisal' AND price_basis='Whole-hotel collateral appraisal' AND appraisal>0"""):
             period = r["period"].removesuffix(" appraisal in SEC filing")
             if r["site_id"] in self.sites and self.releaseDates.get(r["source"]):
                 self.record(r["site_id"], "priorAppraisalAmount", r["appraisal"], period, r["source"])
-        self.readPerformance(directory)
         if evidenceDb is not None:
             self.readPropertyEvidence(evidenceDb, directory)
         addCostEvidence(self, directory)
+        addManualFeatures(self, salesDb, evidenceDb)
 
     def readSales(self, db, directory):
         """Use reported, dated single-property consideration and separately reviewed standalone closings."""
@@ -129,6 +140,12 @@ class HotelFeatureStore:
             if siteId not in self.sites or county != self.sites[siteId]["county"] or not price or not row["source"]:
                 self.exclusions["Unmatched property, price or source"] += 1
                 continue
+            brandReview = self.brandReviews.get(eventId, {})
+            if brandReview and (brandReview["siteId"] != siteId or brandReview["county"] != county):
+                raise ValueError(f"Conflicting property in historical brand evidence for {eventId}")
+            if brandReview.get("comparisonUse") in {"mixed assets", "distressed", "portfolio", "redevelopment"}:
+                self.exclusions["Mixed assets, portfolio, distressed or redevelopment sale"] += 1
+                continue
             if raw.get("transaction_group_id") or review.get("standalone", "").lower() == "false":
                 self.exclusions["Grouped or unconfirmed standalone price"] += 1
                 continue
@@ -148,14 +165,21 @@ class HotelFeatureStore:
             profile = profiles.get((row["street"].casefold(), period), {}) if county == "Fayette" else {}
             opened = review.get("openingPeriod") or profile.get("opened_year")
             rooms = positiveNumber(review.get("rooms") or row["rooms"] or profile.get("rooms_sale_period"))
-            released = self.releaseDates.get(row["source"])
+            releaseBounds = [d for d in (self.releaseDates.get(row["source"]), brandReview.get("availableBy")) if d]
+            released = min(releaseBounds) if releaseBounds else None
+            manual = self.manualSales.get(eventId)
+            if manual:
+                released = date.fromisoformat(manual["availableBy"])
+                # A disclosure with the closing price cannot supply earlier sale-date measurements.
+                rooms = None
+                row["sqft"] = None
             # A recorded county transaction is treated as observable at closing when the archival release
             # is undated. This assumption is only for training labels, never for earlier-price inputs.
             recorded = "county" in row.get("price_basis", "").casefold()
             available = max(bounds[1], released or (bounds[1] if recorded else self.readDate))
             selected.append(dict(id=siteId, county=county, first=bounds[0], last=bounds[1], price=price,
                                  sqft=positiveNumber(row["sqft"]), rooms=rooms,
-                                 released=released, available=available,
+                                 eventId=eventId, released=released, available=available,
                                  opened=int(opened[:4]) if opened and opened[:4].isdigit() else None,
                                  district=profile.get("district") or None))
         # Reconcile records reported at different precision. Conflicting amounts or attributes stay unresolved.
@@ -198,43 +222,6 @@ class HotelFeatureStore:
         if bounds:
             self.observations[owner].append((bounds[1], self.releaseDates.get(source, self.readDate), key, float(value)))
 
-    def readPerformance(self, directory):
-        public = csvRows(directory, "Kentucky_county_hotel_performance.csv")
-        self.privateAnnual = csvRows(directory, "Kentucky_STAR_annual.csv")
-        seen, identities = set(), {}
-        for row in public + self.privateAnnual:
-            county, market = row["county"], row["market_id"]
-            if (self.countyFips.get(county) != row["county_fips"] or row["geography_fips"] != row["county_fips"]
-                    or not row["geography_evidence"].strip()):
-                raise ValueError(f"Unverified county for annual hotel series {county}, {market}.")
-            if row["period_start"] != row["year"] + "-01-01" or row["period_end"] != row["year"] + "-12-31":
-                raise ValueError(f"Expected a full calendar year for {market}.")
-            if row.get("report_type") in {"star", "str"} and not row.get("source_basis", "").strip():
-                raise ValueError(f"Missing STR report attribution for {market}.")
-            key = county, market, row["year"]
-            identity = row.get("market_name"), row.get("segment"), row["evidence_type"]
-            if key in seen or identity != identities.setdefault((county, market), identity):
-                raise ValueError(f"Duplicate or inconsistent annual hotel series {county}, {market}.")
-            seen.add(key)
-            for key, field in (("marketAdr", "room_rate_usd"), ("marketOccupancy", "occupancy_pct")):
-                if row[field]:
-                    checkedOverride(key, row[field])
-            if row["evidence_type"] == "countywide":
-                self.countyMarkets.add((row["county"], row["market_id"]))
-            elif row["market_id"] not in self.marketCities or row["evidence_type"] != "in_county_sample":
-                continue
-            self.recordMarket(row["county"], row["market_id"], "market", row["period_end"], row["source"],
-                              row["room_rate_usd"], row["occupancy_pct"])
-
-    def recordMarket(self, county, marketId, prefix, period, source, adr, occupancy):
-        # Store the pair as one observation. Sparse fields must not borrow from a different source, month or market.
-        bounds = periodBounds(period)
-        if bounds and source and (adr not in ("", None) or occupancy not in ("", None)):
-            values = {prefix + suffix: float(value) for suffix, value in (("Adr", adr), ("Occupancy", occupancy))
-                      if value not in (None, "")}
-            owner = ("market", county, marketId)
-            self.observations[owner].append((bounds[1], self.releaseDates.get(source, self.readDate), prefix, values))
-
     def readPropertyEvidence(self, db, directory):
         byName = defaultdict(set)
         for county, hotel, siteId in db.execute("""
@@ -264,6 +251,8 @@ class HotelFeatureStore:
             if len(sites) == 1:
                 byName[r["county"], "market/" + r["market_id"]].update(sites)
         for r in db.execute("SELECT * FROM construction"):
+            if r["project_id"].startswith("local-fact-build-"):
+                continue  # Loaded from the manual fact with its own publication date.
             sites = byName[r["county"], r["hotel"].casefold()].copy()
             if r["project_id"] in projectSites:
                 sites.add(projectSites[r["project_id"]])
@@ -277,7 +266,7 @@ class HotelFeatureStore:
                 end = periodBounds(r["period"])[1]
                 known = max(self.releaseDates.get(r["area_source"], self.readDate),
                             self.releaseDates.get(r["cost_source"], self.readDate))
-                self.countyCosts[r["county"]].append((end, known, r["cost_usd"] / r["sqft"]))
+                self.countyCosts[r["county"]].append((end, known, r["cost_usd"] / r["sqft"], tuple(sites)))
         for r in db.execute("SELECT * FROM financial_events"):
             sites = byName[r["county"], r["hotel"].casefold()]
             key = FINANCE_KEYS.get(r["metric"])
@@ -288,33 +277,30 @@ class HotelFeatureStore:
                     if not first or not last or (last[1] - first[0]).days not in {364, 365}:
                         continue
                 self.record(next(iter(sites)), key, 1 if filing else r["value"], r["period_end"] or r["event_date"], r["source"])
-        rows = list(db.execute("""SELECT county, hotel, 'subject' AS scope, year AS period, source,
-                    adr AS rate, occupancy AS occ, market_id, 'hotel' AS prefix FROM annual_subject
-                UNION ALL SELECT county,hotel,scope,period,source,adr_usd,occupancy_pct,market_id,
-                    CASE scope WHEN 'subject' THEN 'hotelMonthly' ELSE 'marketMonthly' END FROM monthly_performance"""))
-        for raw in self.privateAnnual:
-            if (raw["evidence_type"] == "property" and raw["geography_fips"] == raw["county_fips"]
-                    and raw["geography_evidence"].strip() and raw["period_start"] == raw["year"] + "-01-01"
-                    and raw["period_end"] == raw["year"] + "-12-31"):
-                rows.append(dict(county=raw["county"], hotel=raw["market_name"], scope="subject", period=raw["year"],
-                                 source=raw["source"], rate=raw["room_rate_usd"] or None, occ=raw["occupancy_pct"] or None,
-                                 market_id=raw["market_id"], prefix="hotel"))
+        rows = db.execute("""SELECT county,hotel,year AS period,source,adr AS rate,occupancy AS occ,
+                    market_id,'hotel' AS prefix FROM annual_subject WHERE report_type='owner'
+                UNION ALL SELECT county,hotel,period,source,adr_usd,occupancy_pct,market_id,'hotelMonthly'
+                    FROM monthly_performance WHERE scope='subject' AND report_type='owner'""")
         for row in rows:
-            period, prefix = str(row["period"]), row["prefix"]
-            if row["scope"] == "in_county_market":
-                self.recordMarket(row["county"], row["market_id"], prefix, period, row["source"], row["rate"], row["occ"])
-            else:
-                sites = byName[row["county"], row["hotel"].casefold()] | byName[row["county"], "market/" + row["market_id"]]
-                if len(sites) == 1:
-                    metrics = {prefix + k: float(v) for k, v in (("Adr", row["rate"]), ("Occupancy", row["occ"])) if v is not None}
+            sites = byName[row["county"], row["hotel"].casefold()] | byName[row["county"], "market/" + row["market_id"]]
+            if len(sites) == 1:
+                metrics = {row["prefix"] + k: float(v) for k, v in (("Adr", row["rate"]), ("Occupancy", row["occ"])) if v is not None}
+                bounds = periodBounds(str(row["period"]))
+                if metrics and bounds and row["source"]:
                     known = self.releaseDates.get(row["source"], self.readDate)
-                    if metrics:
-                        self.observations[next(iter(sites))].append((periodBounds(period)[1], known, prefix, metrics))
+                    self.observations[next(iter(sites))].append((bounds[1], known, row["prefix"], metrics))
 
-    def featuresFor(self, county, asOf, siteId=None, *, sqft=None, rooms=None, openedYear=None, overrides=None, city=None):
+    def featuresFor(self, county, asOf, siteId=None, *, sqft=None, rooms=None, openedYear=None, overrides=None, city=None, brand=None, excludeCostSite=None):
         if county not in self.counties or (siteId and self.sites.get(siteId, {}).get("county") != county):
             raise ValueError("Select a Kentucky county and a property from that county.")
         result = {"county": county, "valuationYear": asOf.year}
+        if brand:
+            name, service, stay = brandFormat(brand)
+            result["brand"] = name
+            if service:
+                result["serviceLevel"] = service
+            if stay:
+                result["stayType"] = stay
         if siteId:
             city = self.sites[siteId]["city"] or None
             if openedYear is None:
@@ -328,20 +314,14 @@ class HotelFeatureStore:
                 raise ValueError("Opening year must be at or before valuation.")
             result["hotelAge"] = asOf.year - openedYear
         eligible = list(self.observations.get(siteId, ()))
-        markets = {market for c, market in self.countyMarkets if c == county}
-        for marketId, allowedCity in self.marketCities.items():
-            if city and city.strip().casefold() == allowedCity:
-                markets.add(marketId)
-        for market in markets:
-            eligible.extend(self.observations.get(("market", county, market), ()))
         # Latest unambiguous observation per metric or reported pair. Ties with different values are suppressed.
         latest = {}
         for end, release, key, value in eligible:
             if end >= asOf or not self.availableBefore(release, asOf):
                 continue
             ageDays = (asOf - end).days
-            if ((key in {"hotelMonthly", "marketMonthly"} and ageDays > 366)
-                    or (key in {"hotel", "market", "operatingIncome", "netIncome"} and ageDays > 1096)
+            if ((key == "hotelMonthly" and ageDays > 366)
+                    or (key in {"hotel", "operatingIncome", "netIncome"} and ageDays > 1096)
                     or (key in {"rooms", "sqft"} and ageDays > 3653)):
                 continue
             stamp, previous = latest.get(key, (date.min, None))
@@ -356,13 +336,19 @@ class HotelFeatureStore:
                 result[key] = value
                 if key == "priorSaleAmount":
                     result["yearsSincePriorSale"] = (asOf - end).days / 365.2425
-        costs = [unit for end, known, unit in self.countyCosts.get(county, ())
-                 if end < asOf and self.availableBefore(known, asOf) and asOf - end <= timedelta(days=3653)]
+        costs = [unit for end, known, unit, sites in self.countyCosts.get(county, ())
+                 if excludeCostSite not in sites and end < asOf and self.availableBefore(known, asOf)
+                 and asOf - end <= timedelta(days=3653)]
         if costs:
             result["countyBuildCostPerSqft"] = median(costs)
         # The directory describes today's inventory. Historical folds use dated observations.
         if asOf >= self.readDate and siteId in self.listedRooms:
             result.setdefault("rooms", self.listedRooms[siteId])
+        profile = getattr(self, "manualProfiles", {}).get(siteId)
+        if profile and self.availableBefore(date.fromisoformat(profile["factsDate"]), asOf):
+            for key in ("rooms", "sqft"):
+                if profile[key]:
+                    result[key] = profile[key]
         inputs = dict(overrides or {})
         for key, value in (("sqft", sqft), ("rooms", rooms)):
             if value is not None:
@@ -383,6 +369,13 @@ class HotelFeatureStore:
                 continue
             features = self.featuresFor(sale["county"], sale["first"], sale["id"], sqft=sale["sqft"],
                                         rooms=sale["rooms"], openedYear=sale["opened"])
+            review = self.brandReviews.get(sale["eventId"])
+            # A later sale memorandum establishes the flag at closing for peer research.
+            # Only an independently dated pre-sale source can establish a model input.
+            if review and review["brandKnownBy"] and review["brandKnownBy"] < sale["first"]:
+                for key in ("brand", "serviceLevel", "stayType"):
+                    if review[key]:
+                        features[key] = review[key]
             if sale["district"]:
                 features["district"] = sale["district"]
             samples.append(HotelSample(sale["id"], sale["county"], sale["first"].year, sale["price"], features,

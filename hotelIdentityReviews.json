@@ -1,0 +1,564 @@
+[
+  {
+    "siteId": "KY-00fcdd14e9ae",
+    "county": "Fayette",
+    "hotel": "The Campbell House",
+    "note": "Hilton's December 2015 release names the Campbell House at 1375 South Broadway, the address of the October recorded sale. The PVA marks multiple improvements.",
+    "documents": [
+      {
+        "title": "Fayette County PVA, Commercial Sales for 2015, p. 3, 2015-10-15 at 1375 S BROADWAY",
+        "url": "https://fayettepva.com/wp-content/uploads/2019/04/2015Jan-DecCommSales.pdf"
+      },
+      {
+        "title": "Hilton, Campbell House Lexington opening release, December 15, 2015, property address",
+        "url": "https://www.hospitalitynet.org/news/4073252/curio-a-collection-by-hilton-expands-to-the-heart-of-horse-country-with-opening-of-the-historic-campbell-house-lexington"
+      }
+    ],
+    "records": [
+      {
+        "source": "Fayette_hotel_sales.csv",
+        "id": "[\"2015-10-15\",\"1375 S BROADWAY\",\"Hotel/Motel\",\"3\",\"\"]",
+        "anchors": {
+          "address": "1375 S BROADWAY",
+          "sale_date": "2015-10-15",
+          "report_label": "Hotel/Motel"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-5033237c1d25",
+    "county": "Fayette",
+    "hotel": "University Inn",
+    "note": "The University of Kentucky identified the University Inn at 1229 South Limestone for acquisition in December 2016. The purchase covered two buildings intended for conversion to health-care use. The PVA lists the combined street addresses.",
+    "documents": [
+      {
+        "title": "Fayette County PVA, Commercial Sales for 2016, p. 4, 2016-12-28 at 1225 1229 S LIMESTONE",
+        "url": "https://fayettepva.com/wp-content/uploads/2019/04/2016Jan-DecCommSales.pdf"
+      },
+      {
+        "title": "University of Kentucky Board of Trustees, FCR 11, Approval to Acquire/Renovate the University Inn, December 13, 2016, p. 1",
+        "url": "https://trustees.uky.edu/sites/www.uky.edu.trustees/files/FCR%2011%20December%202016.pdf"
+      }
+    ],
+    "records": [
+      {
+        "source": "Fayette_hotel_sales.csv",
+        "id": "[\"2016-12-28\",\"1225 1229 S LIMESTONE\",\"Hotel/Motel\",\"4\",\"\"]",
+        "anchors": {
+          "address": "1225 1229 S LIMESTONE",
+          "sale_date": "2016-12-28",
+          "report_label": "Hotel/Motel"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-4505fff3d4a2",
+    "county": "Fayette",
+    "hotel": "Extended Stay America Lexington – Nicholasville Road",
+    "note": "The PVA uses 2650 Wilhite Ct for this 40,635-sq-ft property in both 2018 and the already identified 2025 transfer KYEV-026. A February 2018 mortgage disclosure names ESA Lexington Nicholasville Road at 2650 Wilhite Drive. Both suffixes are retained. The allocation of the 2018 same-day transfers remains unverified.",
+    "documents": [
+      {
+        "title": "Fayette County PVA, Commercial Sales for 2018, p. 2, 2018-02-21 at 2650 WILHITE CT",
+        "url": "https://fayettepva.com/wp-content/uploads/2019/04/Comm_Sales_Report_1_16.pdf"
+      },
+      {
+        "title": "SEC Form ABS-EE, February 2018 reporting period, Exhibit 102, ESA Lexington Nicholasville Road, 2650 Wilhite Drive",
+        "url": "https://www.sec.gov/Archives/edgar/data/1731056/000153949718000370/exh_102.xml"
+      },
+      {
+        "title": "Fayette County PVA, Commercial Sales, February 27, 2025, 2650 Wilhite Ct; local transaction KYEV-026",
+        "url": "https://fayettepva.com/wp-content/uploads/2025/03/Comm-Sales-Report-Dec25.pdf"
+      }
+    ],
+    "records": [
+      {
+        "source": "Fayette_hotel_sales.csv",
+        "id": "[\"2018-02-21\",\"2650 WILHITE CT\",\"Hospitality/Recreation\",\"2\",\"\"]",
+        "anchors": {
+          "address": "2650 WILHITE CT",
+          "sale_date": "2018-02-21",
+          "report_label": "Hospitality/Recreation"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-523ec63915f5",
+    "county": "Fayette",
+    "hotel": "Courtyard Lexington South/Hamburg Place",
+    "note": "The Hospitality Investors Trust mortgage exhibit and Commerce Lexington 2019 directory identify the Courtyard Lexington South/Hamburg Place at 1951 Pleasant Ridge. The seller disclosed properties as a disposition program. The standalone price basis remains unconfirmed.",
+    "documents": [
+      {
+        "title": "Fayette County PVA, Commercial Sales for 2019, p. 2, 2019-10-15 at 1951 PLEASANT RIDGE DR",
+        "url": "https://fayettepva.com/wp-content/uploads/2019/06/Comm-Sales-Report2019.pdf"
+      },
+      {
+        "title": "SEC exhibit, Hospitality Investors Trust, 2015 mortgage and assignment of leases, property schedule, Courtyard Lexington South/Hamburg Place",
+        "url": "https://www.sec.gov/Archives/edgar/data/1583077/000158307715000004/v404612_ex10-21.htm"
+      },
+      {
+        "title": "Commerce Lexington, 2019 Guide to the Bluegrass, accommodations listing, Courtyard by Marriott South Hamburg",
+        "url": "https://www.commercelexington.com/uploads/4/6/5/2/46529867/guidetobg2019web.pdf"
+      }
+    ],
+    "records": [
+      {
+        "source": "Fayette_hotel_sales.csv",
+        "id": "[\"2019-10-15\",\"1951 PLEASANT RIDGE DR\",\"Hotel/Motel\",\"2\",\"\"]",
+        "anchors": {
+          "address": "1951 PLEASANT RIDGE DR",
+          "sale_date": "2019-10-15",
+          "report_label": "Hotel/Motel"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": null,
+    "county": "Fayette",
+    "hotel": "Unconfirmed hotel, 533 Waller Avenue",
+    "note": "The PVA labels companion entries at 533 Waller as both day care and hotel/motel, and separately lists the package as a land sale to Hotel Ventures LLC. The historical federal lodging register locates The Kentucky Inn at 525 Waller; the later Tru by Hilton is at 535 Waller. No parcel or deed document reviewed identifies which hotel the 2020 package included. In a separate transfer the Tru franchisee purchased 535 Waller Avenue in February 2021.",
+    "documents": [
+      {
+        "title": "Fayette County PVA, Commercial Sales for 2020, p. 1, 2020-06-26 at 533 WALLER AVE",
+        "url": "https://fayettepva.com/wp-content/uploads/2020/02/Comm-Sales-Report2020.pdf"
+      },
+      {
+        "title": "Fayette County PVA, Land Sales 2020, B-3 section, June 26, 2020, 533 Waller Ave, Hotel Ventures LLC",
+        "url": "https://fayettepva.com/wp-content/uploads/2021/01/Land-Sales-Report-December.pdf"
+      },
+      {
+        "title": "Federal Register, FEMA Hotel and Motel Fire Safety Act master list, August 1, 1997, KY0166, The Kentucky Inn at 525 Waller",
+        "url": "https://www.govinfo.gov/content/pkg/FR-1997-08-01/pdf/97-20033.pdf"
+      },
+      {
+        "title": "Fayette County PVA, 2021 Land Sales, p. 2, February 17 transfer of 535 Waller Avenue to Waller On Inn LLC. Hilton 2024 US Tru franchise disclosure, Exhibit A, Kentucky, identifies the franchisee at 535 Waller.",
+        "url": "https://fayettepva.com/wp-content/uploads/2022/01/Land-Sales-Report-December2021.pdf"
+      }
+    ],
+    "records": [
+      {
+        "source": "Fayette_hotel_sales.csv",
+        "id": "[\"2020-06-26\",\"533 WALLER AVE\",\"Hotel/Motel\",\"1\",\"\"]",
+        "anchors": {
+          "address": "533 WALLER AVE",
+          "sale_date": "2020-06-26",
+          "report_label": "Hotel/Motel"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-cd15086f9fa9",
+    "county": "Fayette",
+    "hotel": "Residence Inn Lexington North",
+    "note": "Marriott lists Residence Inn Lexington North at 1080 Newtown Pike. The PVA prints the same September 26 transfer twice with a multiple-improvements flag. Both rows describe one transfer.",
+    "documents": [
+      {
+        "title": "Fayette County PVA, Commercial Sales for 2024, p. 2, 2024-09-26 at 1080 NEWTOWN PIKE",
+        "url": "https://fayettepva.com/wp-content/uploads/2024/02/Comm-Sales-ReportDec24.pdf"
+      },
+      {
+        "title": "Marriott, Residence Inn 2024 Franchise Disclosure Document, List of Open Franchised Outlets at December 31, 2023, Kentucky, Residence Inn Lexington – North",
+        "url": "https://www.hotel-development.marriott.com/resourcefiles/fdd-document/2024-ri-fdd-3-31-2024.pdf"
+      }
+    ],
+    "records": [
+      {
+        "source": "Fayette_hotel_sales.csv",
+        "id": "[\"2024-09-26\",\"1080 NEWTOWN PIKE\",\"Hotel/Motel\",\"2\",\"\"]",
+        "anchors": {
+          "address": "1080 NEWTOWN PIKE",
+          "sale_date": "2024-09-26",
+          "report_label": "Hotel/Motel"
+        }
+      },
+      {
+        "source": "Fayette_hotel_sales.csv",
+        "id": "[\"2024-09-26\",\"1080 NEWTOWN PIKE\",\"Hotel/Motel\",\"2\",\"repeat\"]",
+        "anchors": {
+          "address": "1080 NEWTOWN PIKE",
+          "sale_date": "2024-09-26",
+          "report_label": "Hotel/Motel"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-0d6c59db647e",
+    "county": "Fayette",
+    "hotel": "21c Museum Hotel Lexington",
+    "note": "VisitLEX identifies the First National Building at Main and Upper and the Higgins Block at 145 West Main as parts of the same 21c property. The project architect documents an integrated hotel and museum. The PVA lists 167 W Main and Units 1–3 at 145–151 W Main together on October 29 with a multiple-parcel flag. The $14 million is the reported package amount; no allocation to this individual parcel is known.",
+    "documents": [
+      {
+        "title": "Fayette County PVA, Commercial Sales for 2025, p. 1, 2025-10-29 at 145-151 W MAIN ST UNIT 1",
+        "url": "https://fayettepva.com/wp-content/uploads/2025/03/Comm-Sales-Report-Dec25.pdf"
+      },
+      {
+        "title": "VisitLEX, Historic Downtown Lexington Walk, stops 26 and 27 (First National Building and Higgins Block)",
+        "url": "https://assets.simpleviewinc.com/simpleview/image/upload/v1/clients/lexington/VLEX_9196_01_Walking_Tour_Map_PRINT_FINAL_90dae19d-bd4f-40a7-8e4a-450af8478e2f.pdf"
+      },
+      {
+        "title": "PWWG Architects, 21c Museum Hotel Lexington, four-building adaptive reuse completed March 2016",
+        "url": "https://pwwgarchitects.com/work/21cmuseumhotellexington/"
+      }
+    ],
+    "records": [
+      {
+        "source": "Fayette_hotel_sales.csv",
+        "id": "[\"2025-10-29\",\"145-151 W MAIN ST UNIT 1\",\"Hotel/Motel\",\"1\",\"\"]",
+        "anchors": {
+          "address": "145-151 W MAIN ST UNIT 1",
+          "sale_date": "2025-10-29",
+          "report_label": "Hotel/Motel"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-0d6c59db647e",
+    "county": "Fayette",
+    "hotel": "21c Museum Hotel Lexington",
+    "note": "VisitLEX identifies the First National Building at Main and Upper and the Higgins Block at 145 West Main as parts of the same 21c property. The project architect documents an integrated hotel and museum. The PVA lists 167 W Main and Units 1–3 at 145–151 W Main together on October 29 with a multiple-parcel flag. The $14 million is the reported package amount; no allocation to this individual parcel is known.",
+    "documents": [
+      {
+        "title": "Fayette County PVA, Commercial Sales for 2025, p. 1, 2025-10-29 at 145-151 W MAIN ST UNIT 2",
+        "url": "https://fayettepva.com/wp-content/uploads/2025/03/Comm-Sales-Report-Dec25.pdf"
+      },
+      {
+        "title": "VisitLEX, Historic Downtown Lexington Walk, stops 26 and 27 (First National Building and Higgins Block)",
+        "url": "https://assets.simpleviewinc.com/simpleview/image/upload/v1/clients/lexington/VLEX_9196_01_Walking_Tour_Map_PRINT_FINAL_90dae19d-bd4f-40a7-8e4a-450af8478e2f.pdf"
+      },
+      {
+        "title": "PWWG Architects, 21c Museum Hotel Lexington, four-building adaptive reuse completed March 2016",
+        "url": "https://pwwgarchitects.com/work/21cmuseumhotellexington/"
+      }
+    ],
+    "records": [
+      {
+        "source": "Fayette_hotel_sales.csv",
+        "id": "[\"2025-10-29\",\"145-151 W MAIN ST UNIT 2\",\"Unlabeled companion parcel\",\"1\",\"\"]",
+        "anchors": {
+          "address": "145-151 W MAIN ST UNIT 2",
+          "sale_date": "2025-10-29",
+          "report_label": "Unlabeled companion parcel"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-0d6c59db647e",
+    "county": "Fayette",
+    "hotel": "21c Museum Hotel Lexington",
+    "note": "VisitLEX identifies the First National Building at Main and Upper and the Higgins Block at 145 West Main as parts of the same 21c property. The project architect documents an integrated hotel and museum. The PVA lists 167 W Main and Units 1–3 at 145–151 W Main together on October 29 with a multiple-parcel flag. The $14 million is the reported package amount; no allocation to this individual parcel is known.",
+    "documents": [
+      {
+        "title": "Fayette County PVA, Commercial Sales for 2025, p. 1, 2025-10-29 at 145-151 W MAIN ST UNIT 3",
+        "url": "https://fayettepva.com/wp-content/uploads/2025/03/Comm-Sales-Report-Dec25.pdf"
+      },
+      {
+        "title": "VisitLEX, Historic Downtown Lexington Walk, stops 26 and 27 (First National Building and Higgins Block)",
+        "url": "https://assets.simpleviewinc.com/simpleview/image/upload/v1/clients/lexington/VLEX_9196_01_Walking_Tour_Map_PRINT_FINAL_90dae19d-bd4f-40a7-8e4a-450af8478e2f.pdf"
+      },
+      {
+        "title": "PWWG Architects, 21c Museum Hotel Lexington, four-building adaptive reuse completed March 2016",
+        "url": "https://pwwgarchitects.com/work/21cmuseumhotellexington/"
+      }
+    ],
+    "records": [
+      {
+        "source": "Fayette_hotel_sales.csv",
+        "id": "[\"2025-10-29\",\"145-151 W MAIN ST UNIT 3\",\"Hotel/Motel\",\"1\",\"\"]",
+        "anchors": {
+          "address": "145-151 W MAIN ST UNIT 3",
+          "sale_date": "2025-10-29",
+          "report_label": "Hotel/Motel"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-0d6c59db647e",
+    "county": "Fayette",
+    "hotel": "21c Museum Hotel Lexington",
+    "note": "VisitLEX identifies the First National Building at Main and Upper and the Higgins Block at 145 West Main as parts of the same 21c property. The project architect documents an integrated hotel and museum. The PVA lists 167 W Main and Units 1–3 at 145–151 W Main together on October 29 with a multiple-parcel flag. The $14 million is the reported package amount; no allocation to this individual parcel is known.",
+    "documents": [
+      {
+        "title": "Fayette County PVA, Commercial Sales for 2025, p. 1, 2025-10-29 at 167 W MAIN ST",
+        "url": "https://fayettepva.com/wp-content/uploads/2025/03/Comm-Sales-Report-Dec25.pdf"
+      },
+      {
+        "title": "VisitLEX, Historic Downtown Lexington Walk, stops 26 and 27 (First National Building and Higgins Block)",
+        "url": "https://assets.simpleviewinc.com/simpleview/image/upload/v1/clients/lexington/VLEX_9196_01_Walking_Tour_Map_PRINT_FINAL_90dae19d-bd4f-40a7-8e4a-450af8478e2f.pdf"
+      },
+      {
+        "title": "PWWG Architects, 21c Museum Hotel Lexington, four-building adaptive reuse completed March 2016",
+        "url": "https://pwwgarchitects.com/work/21cmuseumhotellexington/"
+      }
+    ],
+    "records": [
+      {
+        "source": "Fayette_hotel_sales.csv",
+        "id": "[\"2025-10-29\",\"167 W MAIN ST\",\"Hotel/Motel\",\"1\",\"\"]",
+        "anchors": {
+          "address": "167 W MAIN ST",
+          "sale_date": "2025-10-29",
+          "report_label": "Hotel/Motel"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-07cf0887e74f",
+    "county": "Barren",
+    "hotel": "Quality Inn, Cave City",
+    "note": "The signed agreement names the hotel at 102 Gardner Lane, Cave City. The January 2008 acquisition table confirms the same brand, city and 105 rooms. The directory has that numbered street address. The filing discloses one price for ten hotels and no allocation to this property.",
+    "documents": [
+      {
+        "title": "Musselman Hotels II and Supertel Limited Partnership, Third Amendment to Purchase and Sale Agreement, June 28, 2007, Exhibit A (Real Property), SEC accession 0000900440-07-000099.",
+        "url": "https://www.sec.gov/Archives/edgar/data/929545/000090044007000099/spprthirdamend.htm"
+      },
+      {
+        "title": "Supertel Hospitality, Form 10-Q for quarter ended March 31, 2008, Notes to Consolidated Financial Statements, Hotel Acquisitions (January 2, 2008 acquisition table), SEC accession 0001193125-08-104422.",
+        "url": "https://www.sec.gov/Archives/edgar/data/929545/000119312508104422/d10q.htm"
+      }
+    ],
+    "records": [
+      {
+        "source": "Kentucky_property_values.csv",
+        "id": "KYH-ea0dc5dad959",
+        "anchors": {
+          "county": "Barren",
+          "period_or_date": "2008-01-02",
+          "property_or_report_label": "Quality Inn, Cave City"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-6b00b3b3db9f",
+    "county": "Bullitt",
+    "hotel": "Comfort Inn, Brooks",
+    "note": "The signed agreement names the hotel at 149 Willabrook Drive, Brooks. The January 2008 acquisition table confirms the same brand, city and 66 rooms. The directory has that numbered street address. The filing discloses one price for ten hotels and no allocation to this property.",
+    "documents": [
+      {
+        "title": "Musselman Hotels II and Supertel Limited Partnership, Third Amendment to Purchase and Sale Agreement, June 28, 2007, Exhibit A (Real Property), SEC accession 0000900440-07-000099.",
+        "url": "https://www.sec.gov/Archives/edgar/data/929545/000090044007000099/spprthirdamend.htm"
+      },
+      {
+        "title": "Supertel Hospitality, Form 10-Q for quarter ended March 31, 2008, Notes to Consolidated Financial Statements, Hotel Acquisitions (January 2, 2008 acquisition table), SEC accession 0001193125-08-104422.",
+        "url": "https://www.sec.gov/Archives/edgar/data/929545/000119312508104422/d10q.htm"
+      }
+    ],
+    "records": [
+      {
+        "source": "Kentucky_property_values.csv",
+        "id": "KYH-1a026f98a079",
+        "anchors": {
+          "county": "Bullitt",
+          "period_or_date": "2008-01-02",
+          "property_or_report_label": "Comfort Inn, Brooks"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-0694f935f5b3",
+    "county": "Jefferson",
+    "hotel": "Comfort Suites, Louisville",
+    "note": "The signed agreement names the hotel at 1850 Resource Way, Louisville. The January 2008 acquisition table confirms the same brand, city and 69 rooms. The directory has that numbered street address. The filing discloses one price for ten hotels and no allocation to this property.",
+    "documents": [
+      {
+        "title": "Musselman Hotels II and Supertel Limited Partnership, Third Amendment to Purchase and Sale Agreement, June 28, 2007, Exhibit A (Real Property), SEC accession 0000900440-07-000099.",
+        "url": "https://www.sec.gov/Archives/edgar/data/929545/000090044007000099/spprthirdamend.htm"
+      },
+      {
+        "title": "Supertel Hospitality, Form 10-Q for quarter ended March 31, 2008, Notes to Consolidated Financial Statements, Hotel Acquisitions (January 2, 2008 acquisition table), SEC accession 0001193125-08-104422.",
+        "url": "https://www.sec.gov/Archives/edgar/data/929545/000119312508104422/d10q.htm"
+      }
+    ],
+    "records": [
+      {
+        "source": "Kentucky_property_values.csv",
+        "id": "KYH-cacabe8644d5",
+        "anchors": {
+          "county": "Jefferson",
+          "period_or_date": "2008-01-02",
+          "property_or_report_label": "Comfort Suites, Louisville"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-9e42ad05f249",
+    "county": "Jefferson",
+    "hotel": "Sleep Inn, Louisville",
+    "note": "The signed agreement names the hotel at 1850 Priority Way, Louisville. The January 2008 acquisition table confirms the same brand, city and 63 rooms. The directory has that numbered street address. The filing discloses one price for ten hotels and no allocation to this property.",
+    "documents": [
+      {
+        "title": "Musselman Hotels II and Supertel Limited Partnership, Third Amendment to Purchase and Sale Agreement, June 28, 2007, Exhibit A (Real Property), SEC accession 0000900440-07-000099.",
+        "url": "https://www.sec.gov/Archives/edgar/data/929545/000090044007000099/spprthirdamend.htm"
+      },
+      {
+        "title": "Supertel Hospitality, Form 10-Q for quarter ended March 31, 2008, Notes to Consolidated Financial Statements, Hotel Acquisitions (January 2, 2008 acquisition table), SEC accession 0001193125-08-104422.",
+        "url": "https://www.sec.gov/Archives/edgar/data/929545/000119312508104422/d10q.htm"
+      }
+    ],
+    "records": [
+      {
+        "source": "Kentucky_property_values.csv",
+        "id": "KYH-2c3e8f31ffa9",
+        "anchors": {
+          "county": "Jefferson",
+          "period_or_date": "2008-01-02",
+          "property_or_report_label": "Sleep Inn, Louisville"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-85c9ae2d5240",
+    "county": "Laurel",
+    "hotel": "Fairfield Inn & Suites London",
+    "note": "Marriott lists the London Fairfield at both addresses, with the identical local phone number (606) 389-5640. Its 2024 disclosure names franchisee Kentucky Hoteliers LLC at 25 Amarillo Drive; its property page gives 201 Shiloh Drive. The two addresses belong to the same named hotel.",
+    "documents": [
+      {
+        "title": "Marriott 2024 Fairfield Franchise Disclosure Document, List of Open Franchised Outlets as of December 31, 2023, Kentucky, London entry.",
+        "url": "https://www.hotel-development.marriott.com/resourcefiles/fdd-document/2024-ff-fdd-3-31-2024.pdf"
+      },
+      {
+        "title": "Marriott, Fairfield by Marriott Inn & Suites London, Getting Here, property code SMEFI, 201 Shiloh Dr and local phone.",
+        "url": "https://www.marriott.com/en-us/hotels/smefi-fairfield-inn-and-suites-london/overview/"
+      }
+    ],
+    "records": [
+      {
+        "source": "Kentucky_hotel_new_builds.csv",
+        "id": "fairfield-london",
+        "anchors": {
+          "county": "Laurel",
+          "hotel_name": "Fairfield Inn & Suites London",
+          "street": "201 Shiloh Drive"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-ba839350a1d3",
+    "county": "Boone",
+    "hotel": "Former Holiday Inn Florence",
+    "note": "The owner identifies the hotel at 8055 Holiday Drive. The sale study identifies the same 105-room, $1.6 million Holiday Inn at the directory's 8050 Holiday Place (USFA KY0055); the city confirms the historical Holiday Drive inn. Use the historical site and retain the unknown sale-period floor area.",
+    "documents": [
+      {
+        "title": "Lodgian SEC filing, 2004 loan agreement exhibit, Lodgian Hotel Portfolio, code 54/FHI and environmental schedule, Holiday Inn–Florence, 8055 Holiday Drive.",
+        "url": "https://www.sec.gov/Archives/edgar/data/1066138/000095014404008377/g90366exv10w1w1.txt"
+      },
+      {
+        "title": "Lodgian, Sells Two Hotels, disposition release, Florence closing paragraph (December 13, 2004, 105 rooms, $1.6 million).",
+        "url": "https://www.hotel-online.com/news/lodgian-sells-two-hotels-brings-to-12-properties-sold-indisposition-program/"
+      },
+      {
+        "title": "Sangree, Keller and Pierce, Ohio's Lodging Market: Historical Analysis & 2006 Forecast, March 2006, Cincinnati, Recent Hotel Sales, Holiday Inn Florence. The authors identify the 105-room, $1.6 million sale at 8050 Holiday Place.",
+        "url": "https://www.hotel-online.com/news/154127"
+      },
+      {
+        "title": "City of Florence, City Council meeting minutes, October 10, 2023, Holiday Drive / Betsy Conrad Way discussion. The mayor describes the former Holiday Inn on this road.",
+        "url": "https://florence-ky.gov/wp-content/uploads/2023/10/10.10.23-Business-Meeting-Minutes.esign_.pdf"
+      }
+    ],
+    "records": [
+      {
+        "source": "Kentucky_property_values.csv",
+        "id": "KYH-7e66182fc5fd",
+        "anchors": {
+          "county": "Boone",
+          "street": "8055 Holiday",
+          "period_or_date": "2004-12-13",
+          "property_or_report_label": "Holiday Inn Florence"
+        }
+      },
+      {
+        "source": "Kentucky_hotel_sale_area_review.csv",
+        "id": "KYH-7e66182fc5fd",
+        "anchors": {
+          "county": "Boone",
+          "hotel_name": "Holiday Inn Florence",
+          "sale_period": "2004-12-13"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-759a2a7078a5",
+    "county": "Daviess",
+    "hotel": "Former Executive Inn Rivermont, Owensboro",
+    "note": "The state lists the Executive Inn Rivermont at One Executive Blvd in Owensboro, matching USFA KY0254. The June 2005 buyer announcement concerns this named property. The hotel later closed and was razed. The announcement supplies neither a closing day nor the building's area.",
+    "documents": [
+      {
+        "title": "Kentucky Revenue Cabinet, Kentucky Tax Alert, September 2003, p. 4, University of Kentucky 2003 Income Tax Seminar Schedule. The Owensboro and Paducah facilities are listed separately by city and street: both use One Executive Blvd.",
+        "url": "https://revenue.ky.gov/News/Publications/Tax%20Alerts/ta903.pdf"
+      },
+      {
+        "title": "Kentucky Energy and Environment Cabinet, Land Air & Water, Spring 2014, p. 13, Owensboro riverfront is revitalized. The state identifies the riverfront hotel and records its closure in 2008 and demolition in 2009.",
+        "url": "https://eec.ky.gov/Land%20Air%20Water/Spring%202014.pdf"
+      },
+      {
+        "title": "WKYU, Executive Inn Rivermont Has New Owners, June 2, 2005, report attributing the consideration to the Daviess County clerk.",
+        "url": "https://www.wkyufm.org/regional/2005-06-02/executive-inn-rivermont-has-new-owners"
+      }
+    ],
+    "records": [
+      {
+        "source": "Kentucky_property_values.csv",
+        "id": "KYH-ff882be7b7a0",
+        "anchors": {
+          "county": "Daviess",
+          "period_or_date": "2005-06 announcement",
+          "property_or_report_label": "Executive Inn Rivermont, Owensboro"
+        }
+      },
+      {
+        "source": "Kentucky_hotel_sale_area_review.csv",
+        "id": "KYH-ff882be7b7a0",
+        "anchors": {
+          "county": "Daviess",
+          "hotel_name": "Executive Inn Rivermont, Owensboro",
+          "sale_period": "2005-06 announcement"
+        }
+      }
+    ]
+  },
+  {
+    "siteId": "KY-54040df935a4",
+    "county": "McCracken",
+    "hotel": "Former JR's Executive Inn, Paducah",
+    "note": "The state identifies J.R.'s Executive Inn Riverfront at One Executive Blvd in Paducah, matching USFA KY5066. The city identified its convention center hotel as having closed permanently in 2009. The city's purchase in December was for redevelopment.",
+    "documents": [
+      {
+        "title": "Kentucky Revenue Cabinet, Kentucky Tax Alert, September 2003, p. 4, University of Kentucky 2003 Income Tax Seminar Schedule. The Owensboro and Paducah facilities are listed separately by city and street: both use One Executive Blvd.",
+        "url": "https://revenue.ky.gov/News/Publications/Tax%20Alerts/ta903.pdf"
+      },
+      {
+        "title": "City of Paducah, December 19, 2012 hotel announcement news release, background on the former convention center hotel.",
+        "url": "https://www.paducahky.gov/files/2012-12-19%20Hotel%20Announcement%20News%20Release.pdf"
+      },
+      {
+        "title": "WKMS, It's Official: Paducah Owns the Big E, December 23, 2009, report of signed purchase agreement.",
+        "url": "https://www.wkms.org/news-archive/2009-12-23/its-official-paducah-owns-the-big-e"
+      }
+    ],
+    "records": [
+      {
+        "source": "Kentucky_property_values.csv",
+        "id": "KYH-baee7ab2ecdb",
+        "anchors": {
+          "county": "McCracken",
+          "period_or_date": "2009-12-23",
+          "property_or_report_label": "Former Executive Inn, Paducah"
+        }
+      }
+    ]
+  }
+]

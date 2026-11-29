@@ -207,13 +207,14 @@ class ClassifierEvaluation:
     areaOnlyKnownArea: TierMetrics | None
 
 
-def eligibleFolds(dated, years):
+def eligibleFolds(dated, years, samplesForYear=None):
     for year in years:
-        testing = [sample for sample in dated if sample.year == year]
+        snapshot = samplesForYear(year) if samplesForYear is not None else dated
+        testing = [sample for sample in snapshot if sample.year == year and sample.siteId]
         testSites = {s.siteId for s in testing}
         cutoff = date(year, 1, 1)
         # A dated sale can enter historical training only after its price became public.
-        training = [s for s in dated if s.year < year and s.siteId not in testSites
+        training = [s for s in snapshot if s.year is not None and s.year < year and s.siteId and s.siteId not in testSites
                     and (getattr(s, "availableOn", None) is None or s.availableOn < cutoff)]
         if testing and len({s.price for s in training}) >= 3:
             yield year, training, testing
@@ -237,11 +238,11 @@ def evaluateFold(year, training, testing):
     )
 
 
-def evaluateClassifier(samples, holdoutYear=None):
+def evaluateClassifier(samples, holdoutYear=None, *, samplesForYear=None):
     """Evaluate a later calendar year, removing every test property from training."""
     dated = [sample for sample in samples if sample.year is not None and sample.siteId]
     years = [holdoutYear] if holdoutYear is not None else sorted({s.year for s in dated}, reverse=True)
-    fold = next(eligibleFolds(dated, years), None)
+    fold = next(eligibleFolds(dated, years, samplesForYear), None)
     if fold is None:
         raise ValueError("No eligible holdout with later sales and three earlier distinct prices at other properties.")
     return evaluateFold(*fold)
@@ -258,7 +259,7 @@ class WalkForwardEvaluation:
     folds: tuple
 
 
-def evaluateRecentYears(samples, endYear=None, span=5):
+def evaluateRecentYears(samples, endYear=None, span=5, *, samplesForYear=None):
     """Score each year's sales against that year's earlier training data and cutoffs."""
     if endYear is None:
         endYear = date.today().year - 1
@@ -266,7 +267,7 @@ def evaluateRecentYears(samples, endYear=None, span=5):
         raise ValueError("Choose a calendar end year and a positive span in years.")
     dated = [sample for sample in samples if sample.year is not None and sample.siteId]
     window = range(endYear - span + 1, endYear + 1)
-    folds = tuple(evaluateFold(*fold) for fold in eligibleFolds(dated, window))
+    folds = tuple(evaluateFold(*fold) for fold in eligibleFolds(dated, window, samplesForYear))
     if not folds:
         raise ValueError(f"No eligible holdouts in {window.start}–{endYear}. Each needs sales that year "
                          "and three distinct earlier prices at other properties.")

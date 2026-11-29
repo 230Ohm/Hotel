@@ -1,17 +1,15 @@
-"""Limited-service prototype and ten-year Kentucky construction evidence."""
+"""Ten-year Kentucky construction evidence and source-year dollar conversions."""
 
 import csv
 import re
 from calendar import monthrange
 from datetime import date
-from math import isfinite
 from pathlib import Path
 
+from historyInfo.researchFiles import hasResearchCsv, openResearchCsv
 
-HVS_SOURCE = "https://www.hvs.com/article/10219-hvs-us-hotel-development-cost-survey-2025"
+
 CPI_SOURCE = "https://www.bls.gov/regions/mid-atlantic/data/ConsumerPriceIndexAnnualandSemiAnnual_Table.htm"
-# HVS 2025 survey, Exhibit 6. National category averages from 2024 project budgets.
-PER_ROOM = {"hard": 111_549, "soft": 18_975, "ffe": 16_233, "preOpening": 3_538, "developerFee": 6_755}
 CPI = {
     2016: 240.007, 2017: 245.120, 2018: 251.107, 2019: 255.657, 2020: 258.811,
     2021: 270.970, 2022: 292.655, 2023: 304.702, 2024: 313.689, 2025: 321.943,
@@ -43,21 +41,8 @@ def to2024Dollars(amount, year):
     return amount * (CPI[2024] / CPI[year])
 
 
-def developmentBudget(rooms, *, land=1_000_000, hardCostFactor=1.0):
-    """Itemize 2024-dollar development cash outlays through opening and stabilization."""
-    if isinstance(rooms, bool) or not isinstance(rooms, int) or rooms < 1:
-        raise ValueError("A development budget needs a positive whole room count.")
-    if not isfinite(land) or land < 0 or not isfinite(hardCostFactor) or hardCostFactor <= 0:
-        raise ValueError("Invalid site or hard-cost assumption.")
-    items = {name: amount * rooms for name, amount in PER_ROOM.items()}
-    items["hard"] *= hardCostFactor
-    openingCost = sum(items.values()) + land
-    return {**items, "land": land, "stabilization": 300_000,
-            "openingCost": openingCost, "stabilizedCost": openingCost + 300_000}
-
-
 def readCostRows(path):
-    with path.open(encoding="utf-8-sig", newline="") as stream:
+    with openResearchCsv(path) as stream:
         return list(csv.DictReader(stream))
 
 
@@ -93,7 +78,7 @@ def readDevelopmentEvidence(directory, startDate=None, endDate=None):
     directory = Path(directory)
     buildsPath = directory / "Kentucky_hotel_new_builds.csv"
     costsPath = directory / "Kentucky_hotel_build_costs.csv"
-    if not (buildsPath.exists() and costsPath.exists()):
+    if not (hasResearchCsv(buildsPath) and hasResearchCsv(costsPath)):
         return {}
     builds = {}
     for build in readCostRows(buildsPath):
@@ -104,7 +89,7 @@ def readDevelopmentEvidence(directory, startDate=None, endDate=None):
     reviews = {}
     reviewFile = "Kentucky_build_cost_reviews.csv"
     for path in dict.fromkeys((Path(__file__).with_name(reviewFile), directory / reviewFile)):
-        if path.exists():
+        if hasResearchCsv(path):
             reviews.update({row["cost_id"]: row for row in readCostRows(path)})
 
     counties = {}

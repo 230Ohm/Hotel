@@ -6,9 +6,11 @@ from datetime import date
 from pathlib import Path
 import re
 
+from historyInfo.researchFiles import hasResearchCsv, openResearchCsv
+
 
 def readRows(path):
-    with path.open(encoding="utf-8-sig", newline="") as stream:
+    with openResearchCsv(path) as stream:
         return list(csv.DictReader(stream))
 
 
@@ -31,10 +33,10 @@ def readHotelSaleHistory(directory, startDate, endDate):
     if startDate > endDate:
         raise ValueError("The sale history start date must precede the end date.")
     namesPath = directory / "Kentucky_hotel_directory.csv"
-    names = {r["site_id"]: r["listed_name"] for r in readRows(namesPath)} if namesPath.exists() else {}
+    names = {r["site_id"]: r["listed_name"] for r in readRows(namesPath)} if hasResearchCsv(namesPath) else {}
     profilePath = directory / "Fayette_hotel_sales.csv"
     profiles = {(r["address"], r["sale_date"]): r for r in readRows(profilePath)
-                if r["opened_year"] and r["profile_url"]} if profilePath.exists() else {}
+                if r["opened_year"] and r["profile_url"]} if hasResearchCsv(profilePath) else {}
     events = {}
     basePath = directory / "Kentucky_property_values.csv"
     for row in readRows(basePath):
@@ -50,7 +52,8 @@ def readHotelSaleHistory(directory, startDate, endDate):
         events[row["event_id"]] = {
             "eventId": row["event_id"], "siteId": row["site_id"], "county": row["county"], "hotel": label,
             "period": row["period_or_date"], "price": row["sale_price_usd"],
-            "rooms": row["rooms_at_event"], "category": "unclassified", "buildId": "",
+            "rooms": row["rooms_at_event"], "sqft": float(row["reported_building_sqft"]) if row.get("reported_building_sqft") else None,
+            "category": "unclassified", "buildId": "",
             "openingPeriod": profile.get("opened_year", ""), "scope": row["price_basis"],
             "standalone": False, "comparable": False, "source": row["source_url"],
             "additionalSources": profile.get("profile_url", ""), "note": note,
@@ -58,9 +61,9 @@ def readHotelSaleHistory(directory, startDate, endDate):
         }
 
     detailPath = directory / "Kentucky_sale_financials.csv"
-    if not detailPath.exists():
+    if not hasResearchCsv(detailPath):
         detailPath = Path(__file__).with_name("Kentucky_sale_financials.csv")
-    for detail in readRows(detailPath) if detailPath.exists() else []:
+    for detail in readRows(detailPath) if hasResearchCsv(detailPath) else []:
         key = detail["eventId"]
         # Some rows annotate transactions that older local study releases do not include.
         if key not in events and not all(detail.get(field) for field in ("county", "period", "hotel", "source")):
@@ -68,7 +71,9 @@ def readHotelSaleHistory(directory, startDate, endDate):
         record = events.setdefault(key, {"eventId": key, "buildId": "", "transactionGroup": ""})
         if record.get("county") and detail.get("county") and record["county"] != detail["county"]:
             raise ValueError(f"County mismatch in sale evidence for {key}")
-        record.update({k: v for k, v in detail.items() if v})
+        # Use the same closing consideration as the sale-price model. The finance report can
+        # independently disclose a different amount; both documents stay visible in Hotel records.
+        record.update({k: v for k, v in detail.items() if v and (k != "price" or not record.get("price"))})
 
     history = {}
     for event in events.values():
